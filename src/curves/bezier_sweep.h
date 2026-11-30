@@ -247,7 +247,59 @@ class EllipseSweep {
         }
 
         bool hit_segment(const ray& r, interval ray_t, double t_min, double t_max, hit_record& rec) const {
-            return false;
+            RaySpace ray_space = RaySpace(r);
+            const CubicBezier& curve = centerline;
+            point3 u0_rcc; vec3 u1_rcc, u2_rcc, u3_rcc;
+            curve.to_rcc(ray_space, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
+
+            double s, t; // ray and curve parameters of intersection
+            bool is_cap = false;
+            bool hit = false;
+            // start at closer end
+            double za = curve.curve_point(t_min, u0_rcc, u1_rcc, u2_rcc, u3_rcc).z();
+            double zb = curve.curve_point(t_max, u0_rcc, u1_rcc, u2_rcc, u3_rcc).z();
+            double t_start = (za < zb) ? t_min : t_max;
+            double t_other = (za < zb) ? t_max : t_min;
+            double len = r.direction().length();
+
+            
+            hit = trace_from(t_start, t_min, t_max, u0_rcc, u1_rcc, u2_rcc, u3_rcc, ray_space, s, t, is_cap);
+            if (hit) { 
+                s /= len; 
+                if (!ray_t.surrounds(s)) hit = false; 
+            }
+            // if closer end returned false/is outside of t range try with far end
+            if (!hit) {
+                hit = trace_from(t_other, t_min, t_max, u0_rcc, u1_rcc, u2_rcc, u3_rcc, ray_space, s, t, is_cap);
+                if (hit) { 
+                    s /= len; 
+                    if (!ray_t.surrounds(s)) hit = false; 
+                }
+            }
+
+            if (!hit) return false;
+
+            vec3 p = r.at(s);
+            
+            vec3 n;
+            if (is_cap) {
+                n = (t == 0) ? -curve.tangent(0) : curve.tangent(1);   
+                n = unit_vector(n);
+            }
+            else {
+                // TODO: adjust for ellipse shape
+                point3 world_c = curve.curve_point(t);
+                vec3 world_dc = curve.tangent(t);
+                vec3 v = p - world_c;
+                n = v - dot(v, world_dc)*world_dc/world_dc.length_squared();
+                n = unit_vector(n);
+            }
+            rec.set_face_normal(r, n);
+            rec.t = s;
+            rec.mat = mat;
+            rec.p = p;
+
+            return true;
         }
 
         bool trace_from(double t_start, double t_min, double t_max, 
@@ -256,6 +308,65 @@ class EllipseSweep {
                         const RaySpace ray_space,
                         double& s_out, double& t_out,
                         bool& is_cap) const {
+            const double eps = 5e-5; // if ∆t smaller eps: success
+            const int max_iter = 50;
+            interval clamp_dt(-(t_max - t_min)/2.0, (t_max - t_min)/2.0); // clamp magnitude of ∆t to 0.5
+            is_cap = false;
+            RayEllipticCylinderIntersection rc;
+            double t = t_start;
+
+            // regula falsi/bisection variables
+            double t_pos, f_pos, t_neg, f_neg;
+            bool n_brack = false, p_brack = false, bracket = false;
+            // previous iteration signs for regula falsi
+            double t_prev, f_prev;
+            bool has_prev = false;
+
+            for (int iter = 0; iter < max_iter; iter++) {
+                rc.c0 = centerline.curve_point(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
+                rc.cd = centerline.tangent(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
+                axes(t, rc.v1, rc.v2);
+                ray_space.to_local_vec(rc.v1);
+                ray_space.to_local_vec(rc.v2);
+
+                bool real = rc.intersect(a, b);
+                
+                // converged: decide now, while s and t still belong together
+                if (std::fabs(rc.dt) < eps) {
+                    if (!real) return false;          // converged phantom = near miss
+                    s_out = rc.s + rc.c0.z();
+                    t_out = t;
+                    return true;
+                }
+
+                rc.dt = clamp_dt.clamp(rc.dt);
+
+                // set regula falsi
+                if (rc.dt > 0) {
+                    f_pos = rc.dt;
+                    t_pos = t;
+                    p_brack = true;
+                } else {
+                    f_neg = rc.dt;
+                    t_neg = t;
+                    n_brack = true;
+                }
+                if (p_brack && n_brack) bracket = true;
+                
+                // no bracket exists, normal step, otherwise regula falsi step
+                if (bracket && (iter % 4) == 0) 
+                    t = (t_pos + t_neg) / 2;
+                else if (has_prev && f_prev * rc.dt < 0) 
+                    t = (f_pos * t_neg - f_neg * t_pos) / (f_pos - f_neg);
+                else
+                    t += rc.dt;
+                
+                t_prev = t;
+                f_prev = rc.dt;
+                has_prev = true;
+
+                // buttend hit logic missing
+            }
             return false;
         }
 
@@ -309,8 +420,29 @@ class EllipseSweep {
             vec3 axis = unit_vector(frame[i] * (1.0 - blend) + frame[j] * blend);
             vec3 tan = unit_vector(centerline.tangent(t));
 
-            v1 = a * axis;
-            v2 = b * unit_vector(cross(tan, axis));
+            v1 = axis;
+            v2 = unit_vector(cross(tan, axis));
+        }
+
+        aabb get_bounding_box(double t_min, double t_max) const {
+            double h = t_max-t_min;
+            double R = std::fmax(std::max(a, b), std::max(a,b));
+            point3 q0, q1, q2, q3;
+            point3 ca, cb;
+            vec3 ta, tb;
+            ca = centerline.curve_point(t_min); cb = centerline.curve_point(t_max);
+            ta = centerline.tangent(t_min);     tb = centerline.tangent(t_max);
+            q0 = ca;
+            q1 = ca + (h/3.0)*ta;
+            q2 = cb - (h/3.0)*tb;
+            q3 = cb;
+
+            aabb hull(aabb(q0, q1), aabb(q2, q3));
+
+            return aabb(
+                interval(hull.x.min - R, hull.x.max + R),
+                interval(hull.y.min - R, hull.y.max + R),
+                interval(hull.z.min - R, hull.z.max + R));
         }
 };
 #endif

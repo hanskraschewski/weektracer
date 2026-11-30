@@ -17,10 +17,10 @@ struct RayConeIntersection {
             double r2 = r * r;
             double drr = r * dr;
 
-            double ddd  = cd.x() * cd.x() + cd.y() * cd.y(); // ddd
+            double ddd  = cd.x() * cd.x() + cd.y() * cd.y(); 
             dp          = (c0.x() * c0.x() + c0.y() * c0.y()); 
-            double cdd  = c0.x() * cd.x() + c0.y() * cd.y(); // cdd
-            double cxd  = c0.x() * cd.y() - c0.y() * cd.x(); // cxd
+            double cdd  = c0.x() * cd.x() + c0.y() * cd.y(); 
+            double cxd  = c0.x() * cd.y() - c0.y() * cd.x();
 
             double c    = ddd;
             double b    = cd.z() * (drr - cdd);
@@ -57,9 +57,32 @@ struct RayEllipticCylinderIntersection {
     vec3 v1, v2;
     double s;
     double dt;
+    double dp;  // |c(t)-F|2
 
     // calculates
-    inline bool intersect() {}
+    inline bool intersect(double a, double b) {
+        double ddd = cd.x()*cd.z() + cd.z()* cd.z();
+        double cdcd = ddd + cd.z()*cd.z();
+        dp          = (c0.x() * c0.x() + c0.y() * c0.y()); 
+        double c0c0 = dot(c0, c0);
+        double cdd  = c0.x() * cd.x() + c0.y() * cd.y(); 
+        double c0cd = cdd + cd.z() * cd.z();
+        double cdz2 = cd.z() * cd.z();
+
+        double c = cdz2;
+        double be = c0.z() * cdz2;
+        double ah = cdd * (cdd - 2 * c0cd) + cdcd * (c0c0 - 1);
+
+        double det = b*b - a*c;
+        s          = (b - (det > 0 ? sqrt(det) : 0))/c;
+        dt         = (s*cd.z() - cdd)/ddd;
+        
+        //dc         = s*s + dp;
+        //sp         = cdd/cd.z();
+        //dp        += sp*sp;
+
+        return det > 0;
+    }
 
 };
 
