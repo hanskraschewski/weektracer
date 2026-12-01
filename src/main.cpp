@@ -10,7 +10,8 @@
 #include "texture.h"
 #include "constant_medium.h"
 
-#include "curves/bezier_hair_curve.h"
+//#include "curves/bezier_hair_curve.h"
+#include "curves/curve_segment.h"
 
 
 void spheres() {
@@ -489,6 +490,86 @@ void bezier_test() {
     cam.render(world);
 }
 
+void elliptic_sweep_test() {
+    hittable_list world;
+    auto ground_material = make_shared<lambertian>(color(0.42, 0.42, 0.42));
+    world.add(make_shared<sphere>(point3(0, -100.0, 0), 100.0, ground_material));
+
+    struct SweepCase {
+        double a;
+        double b;
+        color tint;
+        std::array<vec3, 4> control_offsets;
+    };
+    const std::array<SweepCase, 9> cases = {{
+        {0.09, 0.09, color(0.85, 0.3, 0.18), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.12, 0.10, color(0.9, 0.65, 0.16), {{
+            vec3(-0.7, -0.25, 0.0), vec3(-0.25, 0.3, 0.0),
+            vec3(0.25, 0.3, 0.0), vec3(0.7, -0.25, 0.0)
+        }}},
+        {0.20, 0.04, color(0.3, 0.75, 0.32), {{
+            vec3(-0.7, -0.2, 0.0), vec3(-0.25, 0.35, -0.35),
+            vec3(0.25, -0.35, 0.35), vec3(0.7, 0.2, 0.0)
+        }}},
+        {0.22, 0.025, color(0.2, 0.55, 0.9), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.025, 0.22, color(0.7, 0.32, 0.82), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.16, 0.045, color(0.15, 0.72, 0.78), {{
+            vec3(0.0, -0.55, 0.0), vec3(-0.3, -0.18, 0.05),
+            vec3(0.3, 0.18, -0.05), vec3(0.0, 0.55, 0.0)
+        }}},
+        {0.10, 0.07, color(0.9, 0.38, 0.55), {{
+            vec3(-0.65, -0.25, 0.0), vec3(-0.6, 0.55, 0.25),
+            vec3(0.6, 0.55, -0.25), vec3(0.65, -0.25, 0.0)
+        }}},
+        {0.12, 0.035, color(0.55, 0.68, 0.22), {{
+            vec3(-0.72, -0.03, 0.0), vec3(-0.24, -0.01, 0.0),
+            vec3(0.24, 0.01, 0.0), vec3(0.72, 0.03, 0.0)
+        }}},
+        {0.10, 0.05, color(0.92, 0.52, 0.18), {{
+            vec3(0.0, 0.0, 0.7), vec3(0.0, -0.015, 0.35),
+            vec3(0.0, -0.03, -0.2), vec3(0.0, -0.045, -0.7)
+        }}}
+    }};
+
+    for (int i = 0; i < static_cast<int>(cases.size()); ++i) {
+        int column = i % 3;
+        int row = i / 3;
+        point3 anchor((column - 1) * 2.5, 0.95 + row * 1.65, 0.0);
+        std::array<point3, 4> control_points;
+        for (int j = 0; j < static_cast<int>(control_points.size()); ++j)
+            control_points[j] = anchor + cases[i].control_offsets[j];
+
+        auto strand_material = make_shared<lambertian>(cases[i].tint);
+        add_ellipse_sweep(world, control_points, cases[i].a, cases[i].b,
+                          strand_material, 1);
+    }
+
+    world = hittable_list(make_shared<bvh_node>(world));
+
+    camera cam;
+    cam.aspect_ratio = 16.0 / 9.0;
+    cam.image_width = 1200;
+    cam.samples_per_pixel = 50;
+    cam.max_depth = 20;
+    cam.background = color(0.70, 0.80, 1.00);
+    cam.vfov = 25;
+    cam.lookfrom = point3(0, 4.8, 14);
+    cam.lookat = point3(0, 2.55, 0);
+    cam.vup = vec3(0, 1, 0);
+    cam.defocus_angle = 0;
+    cam.focus_dist = 14.2;
+    cam.render(world);
+}
+
 void curly_strands_showcase() {
     hittable_list world;
     constexpr double sphere_radius = 1.0;
@@ -685,7 +766,7 @@ void curly_sphere() {
 
 
 int main() {
-    int i = 12;
+    int i = 14;
     switch (i) {
         case 1: spheres();                  break;
         case 2: checkered_spheres();        break;
@@ -700,6 +781,7 @@ int main() {
         case 11: cornell_smoke();           break;
         case 12: book2_final(1000, 10000, 50); break;
         case 13: curly_strands_showcase();  break;
+        case 14: elliptic_sweep_test();      break;
 
     }
 }

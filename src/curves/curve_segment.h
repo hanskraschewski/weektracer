@@ -39,4 +39,16 @@ inline void add_circle_sweep(hittable_list& world, const std::array<point3, 4>& 
     }
 };
 
+inline void add_ellipse_sweep(hittable_list& world, const std::array<point3, 4>& control_points, 
+                    double a, double b, shared_ptr<material> mat, int n_segments = 8) {
+    auto sweep = make_shared<EllipseSweep>(control_points, mat, a, b);  
+
+    double step_size = 1.0/double(n_segments);
+    for (int i = 0; i < n_segments; i++) {
+        auto t_min = (i == 0) ? 0.0 : i*step_size;
+        auto t_max = (i == n_segments-1) ? 1.0 : (i+1)*step_size;
+        world.add(make_shared<CurveSegment<EllipseSweep>>(sweep, t_min, t_max));
+    }
+};
+
 #endif
