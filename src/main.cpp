@@ -10,7 +10,8 @@
 #include "texture.h"
 #include "constant_medium.h"
 
-#include "curves/bezier_hair_curve.h"
+//#include "curves/bezier_hair_curve.h"
+#include "curves/curve_segment.h"
 
 
 void spheres() {
@@ -489,6 +490,551 @@ void bezier_test() {
     cam.render(world);
 }
 
+void elliptic_sweep_test() {
+    hittable_list world;
+    auto ground_material = make_shared<lambertian>(color(0.42, 0.42, 0.42));
+    world.add(make_shared<sphere>(point3(0, -100.0, 0), 100.0, ground_material));
+
+    struct SweepCase {
+        double a;
+        double b;
+        color tint;
+        std::array<vec3, 4> control_offsets;
+    };
+    const std::array<SweepCase, 9> cases = {{
+        {0.09, 0.09, color(0.85, 0.3, 0.18), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.12, 0.10, color(0.9, 0.65, 0.16), {{
+            vec3(-0.7, -0.25, 0.0), vec3(-0.25, 0.3, 0.0),
+            vec3(0.25, 0.3, 0.0), vec3(0.7, -0.25, 0.0)
+        }}},
+        {0.20, 0.04, color(0.3, 0.75, 0.32), {{
+            vec3(-0.7, -0.2, 0.0), vec3(-0.25, 0.35, -0.35),
+            vec3(0.25, -0.35, 0.35), vec3(0.7, 0.2, 0.0)
+        }}},
+        {0.22, 0.025, color(0.2, 0.55, 0.9), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.025, 0.22, color(0.7, 0.32, 0.82), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.16, 0.045, color(0.15, 0.72, 0.78), {{
+            vec3(0.0, -0.55, 0.0), vec3(-0.3, -0.18, 0.05),
+            vec3(0.3, 0.18, -0.05), vec3(0.0, 0.55, 0.0)
+        }}},
+        {0.10, 0.07, color(0.9, 0.38, 0.55), {{
+            vec3(-0.65, -0.25, 0.0), vec3(-0.6, 0.55, 0.25),
+            vec3(0.6, 0.55, -0.25), vec3(0.65, -0.25, 0.0)
+        }}},
+        {0.12, 0.035, color(0.55, 0.68, 0.22), {{
+            vec3(-0.72, -0.03, 0.0), vec3(-0.24, -0.01, 0.0),
+            vec3(0.24, 0.01, 0.0), vec3(0.72, 0.03, 0.0)
+        }}},
+        {0.10, 0.05, color(0.92, 0.52, 0.18), {{
+            vec3(-0.3, 0.0, 0.0), vec3(-0.3, 0.3, 0.0),
+            vec3(0.3, 0.3, 0.23), vec3(0.3, 0.3, 0.0)
+        }}}
+    }};
+
+    int strand_index = 0;
+    for (int i = 0; i < static_cast<int>(cases.size()); ++i) {
+        int column = i % 3;
+        int row = i / 3;
+        point3 anchor((column - 1) * 2.5, 0.95 + row * 1.65, 0.0);
+        std::array<point3, 4> control_points;
+        for (int j = 0; j < static_cast<int>(control_points.size()); ++j)
+            control_points[j] = anchor + cases[i].control_offsets[j];
+
+        control_points[3][2] = anchor.z() + 0.7;
+        control_points[2] = point3(control_points[3].x(), control_points[3].y(),
+                                   anchor.z() + 0.23);
+
+        if (i == 6) {
+            for (auto& control_point : control_points) {
+                vec3 offset = control_point - anchor;
+                control_point = anchor + vec3(-offset.z(), offset.y(), offset.x());
+            }
+        }
+
+        shared_ptr<material> strand_material;
+        if (strand_index % 2 == 0)
+            strand_material = make_shared<metal>(cases[i].tint, 0.05);
+        else
+            strand_material = make_shared<lambertian>(cases[i].tint);
+        add_ellipse_sweep(world, control_points,
+                          cases[i].a, cases[i].a * 0.45,
+                          cases[i].b, cases[i].b * 1.8,
+                          strand_material, 1);
+        ++strand_index;
+    }
+
+    // Matching endpoint derivatives keep each three-curve strand C1-continuous.
+    const std::array<std::array<point3, 4>, 3> chain_segments = {{
+        {{point3(-0.8, 0.0, -0.7), point3(-0.6, 0.15, -0.45),
+          point3(-0.35, 0.35, -0.2), point3(-0.1, 0.4, 0.0)}},
+        {{point3(-0.1, 0.4, 0.0), point3(0.15, 0.45, 0.2),
+          point3(0.35, 0.25, 0.4), point3(0.5, 0.0, 0.6)}},
+        {{point3(0.5, 0.0, 0.6), point3(0.65, -0.25, 0.8),
+          point3(0.7, -0.1, 1.05), point3(0.7, -0.1, 1.3)}}
+    }};
+    const std::array<double, 3> chain_angles = {-0.45, 0.0, 0.45};
+    const std::array<double, 3> chain_scales = {0.8, 1.0, 1.2};
+    for (int strand = 0; strand < 3; ++strand) {
+        point3 anchor((strand - 1) * 2.5, 5.75, 0.0);
+        double cos_angle = std::cos(chain_angles[strand]);
+        double sin_angle = std::sin(chain_angles[strand]);
+        shared_ptr<material> strand_material;
+        color tint(0.25 + 0.2 * strand, 0.7 - 0.15 * strand, 0.85);
+        if (strand_index % 2 == 0)
+            strand_material = make_shared<metal>(tint, 0.05);
+        else
+            strand_material = make_shared<lambertian>(tint);
+
+        std::vector<std::array<point3, 4>> control_points;
+        control_points.reserve(chain_segments.size());
+        for (const auto& segment : chain_segments) {
+            std::array<point3, 4> curve_control_points;
+            for (int i = 0; i < static_cast<int>(curve_control_points.size()); ++i) {
+                double x = chain_scales[strand] * segment[i].x();
+                double y = chain_scales[strand] * segment[i].y();
+                curve_control_points[i] = anchor + vec3(
+                    cos_angle * x - sin_angle * y,
+                    sin_angle * x + cos_angle * y,
+                    segment[i].z());
+            }
+            control_points.push_back(curve_control_points);
+        }
+        add_ellipse_strand(world, control_points.size(), control_points,
+                           0.16, 0.07, 0.045, 0.14,
+                           strand_material, 1);
+        ++strand_index;
+    }
+
+    world = hittable_list(make_shared<bvh_node>(world));
+
+    camera cam;
+    cam.aspect_ratio = 12.0 / 9.0;
+    cam.image_width = 5000;
+    cam.samples_per_pixel = 60;
+    cam.max_depth = 40;
+    cam.background = color(0.70, 0.80, 1.00);
+    cam.vfov = 30;
+    cam.lookfrom = point3(0, 3.1, 14);
+    cam.lookat = point3(0, 3.1, 0);
+    cam.vup = vec3(0, 1, 0);
+    cam.defocus_angle = 0;
+    cam.focus_dist = 14.2;
+    cam.render(world);
+}
+
+void circular_sweep_test() {
+    hittable_list world;
+    auto ground_material = make_shared<lambertian>(color(0.42, 0.42, 0.42));
+    world.add(make_shared<sphere>(point3(0, -100.0, 0), 100.0, ground_material));
+
+    struct SweepCase {
+        double a;
+        double b;
+        color tint;
+        std::array<vec3, 4> control_offsets;
+    };
+    const std::array<SweepCase, 9> cases = {{
+        {0.09, 0.09, color(0.85, 0.3, 0.18), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.12, 0.10, color(0.9, 0.65, 0.16), {{
+            vec3(-0.7, -0.25, 0.0), vec3(-0.25, 0.3, 0.0),
+            vec3(0.25, 0.3, 0.0), vec3(0.7, -0.25, 0.0)
+        }}},
+        {0.20, 0.04, color(0.3, 0.75, 0.32), {{
+            vec3(-0.7, -0.2, 0.0), vec3(-0.25, 0.35, -0.35),
+            vec3(0.25, -0.35, 0.35), vec3(0.7, 0.2, 0.0)
+        }}},
+        {0.22, 0.025, color(0.2, 0.55, 0.9), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.025, 0.22, color(0.7, 0.32, 0.82), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.16, 0.045, color(0.15, 0.72, 0.78), {{
+            vec3(0.0, -0.55, 0.0), vec3(-0.3, -0.18, 0.05),
+            vec3(0.3, 0.18, -0.05), vec3(0.0, 0.55, 0.0)
+        }}},
+        {0.10, 0.07, color(0.9, 0.38, 0.55), {{
+            vec3(-0.65, -0.25, 0.0), vec3(-0.6, 0.55, 0.25),
+            vec3(0.6, 0.55, -0.25), vec3(0.65, -0.25, 0.0)
+        }}},
+        {0.12, 0.035, color(0.55, 0.68, 0.22), {{
+            vec3(-0.72, -0.03, 0.0), vec3(-0.24, -0.01, 0.0),
+            vec3(0.24, 0.01, 0.0), vec3(0.72, 0.03, 0.0)
+        }}},
+        {0.10, 0.05, color(0.92, 0.52, 0.18), {{
+            vec3(-0.3, 0.0, 0.0), vec3(-0.3, 0.3, 0.0),
+            vec3(0.3, 0.3, 0.23), vec3(0.3, 0.3, 0.0)
+        }}}
+    }};
+
+    int strand_index = 0;
+    for (int i = 0; i < static_cast<int>(cases.size()); ++i) {
+        int column = i % 3;
+        int row = i / 3;
+        point3 anchor((column - 1) * 2.5, 0.95 + row * 1.65, 0.0);
+        std::array<point3, 4> control_points;
+        for (int j = 0; j < static_cast<int>(control_points.size()); ++j)
+            control_points[j] = anchor + cases[i].control_offsets[j];
+
+        control_points[3][2] = anchor.z() + 0.7;
+        control_points[2] = point3(control_points[3].x(), control_points[3].y(),
+                                   anchor.z() + 0.23);
+
+        if (i == 6) {
+            for (auto& control_point : control_points) {
+                vec3 offset = control_point - anchor;
+                control_point = anchor + vec3(-offset.z(), offset.y(), offset.x());
+            }
+        }
+
+        shared_ptr<material> strand_material;
+        if (strand_index % 2 == 0)
+            strand_material = make_shared<metal>(cases[i].tint, 0.05);
+        else
+            strand_material = make_shared<lambertian>(cases[i].tint);
+
+        double radius_start = (cases[i].a + cases[i].b) / 2.0;
+        double radius_end = (cases[i].a * 0.45 + cases[i].b * 1.8) / 2.0;
+        add_circle_sweep(world, control_points, radius_start, radius_end,
+                         strand_material, 1);
+        ++strand_index;
+    }
+
+    const std::array<std::array<point3, 4>, 3> chain_segments = {{
+        {{point3(-0.8, 0.0, -0.7), point3(-0.6, 0.15, -0.45),
+          point3(-0.35, 0.35, -0.2), point3(-0.1, 0.4, 0.0)}},
+        {{point3(-0.1, 0.4, 0.0), point3(0.15, 0.45, 0.2),
+          point3(0.35, 0.25, 0.4), point3(0.5, 0.0, 0.6)}},
+        {{point3(0.5, 0.0, 0.6), point3(0.65, -0.25, 0.8),
+          point3(0.7, -0.1, 1.05), point3(0.7, -0.1, 1.3)}}
+    }};
+    const std::array<double, 3> chain_angles = {-0.45, 0.0, 0.45};
+    const std::array<double, 3> chain_scales = {0.8, 1.0, 1.2};
+    for (int strand = 0; strand < 3; ++strand) {
+        point3 anchor((strand - 1) * 2.5, 5.75, 0.0);
+        double cos_angle = std::cos(chain_angles[strand]);
+        double sin_angle = std::sin(chain_angles[strand]);
+        shared_ptr<material> strand_material;
+        color tint(0.25 + 0.2 * strand, 0.7 - 0.15 * strand, 0.85);
+        if (strand_index % 2 == 0)
+            strand_material = make_shared<metal>(tint, 0.05);
+        else
+            strand_material = make_shared<lambertian>(tint);
+
+        for (std::size_t curve_index = 0; curve_index < chain_segments.size(); ++curve_index) {
+            const auto& segment = chain_segments[curve_index];
+            std::array<point3, 4> control_points;
+            for (int i = 0; i < static_cast<int>(control_points.size()); ++i) {
+                double x = chain_scales[strand] * segment[i].x();
+                double y = chain_scales[strand] * segment[i].y();
+                control_points[i] = anchor + vec3(
+                    cos_angle * x - sin_angle * y,
+                    sin_angle * x + cos_angle * y,
+                    segment[i].z());
+            }
+
+            double radius_start = 0.16 * (1.0 - double(curve_index) / chain_segments.size())
+                                + 0.07 * double(curve_index) / chain_segments.size();
+            double radius_end = 0.16 * (1.0 - double(curve_index + 1) / chain_segments.size())
+                              + 0.07 * double(curve_index + 1) / chain_segments.size();
+            add_circle_sweep(world, control_points, radius_start, radius_end,
+                             strand_material, 1);
+        }
+        ++strand_index;
+    }
+
+    world = hittable_list(make_shared<bvh_node>(world));
+
+    camera cam;
+    cam.aspect_ratio = 12.0 / 9.0;
+    cam.image_width = 3200;
+    cam.samples_per_pixel = 60;
+    cam.max_depth = 40;
+    cam.background = color(0.70, 0.80, 1.00);
+    cam.vfov = 30;
+    cam.lookfrom = point3(0, 3.1, 14);
+    cam.lookat = point3(0, 3.1, 0);
+    cam.vup = vec3(0, 1, 0);
+    cam.defocus_angle = 0;
+    cam.focus_dist = 14.2;
+    cam.render(world);
+}
+
+void circular_ellipse_sweep_test() {
+    hittable_list world;
+    auto ground_material = make_shared<lambertian>(color(0.42, 0.42, 0.42));
+    world.add(make_shared<sphere>(point3(0, -100.0, 0), 100.0, ground_material));
+
+    struct SweepCase {
+        double a;
+        double b;
+        color tint;
+        std::array<vec3, 4> control_offsets;
+    };
+    const std::array<SweepCase, 9> cases = {{
+        {0.09, 0.09, color(0.85, 0.3, 0.18), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.12, 0.10, color(0.9, 0.65, 0.16), {{
+            vec3(-0.7, -0.25, 0.0), vec3(-0.25, 0.3, 0.0),
+            vec3(0.25, 0.3, 0.0), vec3(0.7, -0.25, 0.0)
+        }}},
+        {0.20, 0.04, color(0.3, 0.75, 0.32), {{
+            vec3(-0.7, -0.2, 0.0), vec3(-0.25, 0.35, -0.35),
+            vec3(0.25, -0.35, 0.35), vec3(0.7, 0.2, 0.0)
+        }}},
+        {0.22, 0.025, color(0.2, 0.55, 0.9), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.025, 0.22, color(0.7, 0.32, 0.82), {{
+            vec3(-0.7, 0.0, 0.0), vec3(-0.23, 0.0, 0.0),
+            vec3(0.23, 0.0, 0.0), vec3(0.7, 0.0, 0.0)
+        }}},
+        {0.16, 0.045, color(0.15, 0.72, 0.78), {{
+            vec3(0.0, -0.55, 0.0), vec3(-0.3, -0.18, 0.05),
+            vec3(0.3, 0.18, -0.05), vec3(0.0, 0.55, 0.0)
+        }}},
+        {0.10, 0.07, color(0.9, 0.38, 0.55), {{
+            vec3(-0.65, -0.25, 0.0), vec3(-0.6, 0.55, 0.25),
+            vec3(0.6, 0.55, -0.25), vec3(0.65, -0.25, 0.0)
+        }}},
+        {0.12, 0.035, color(0.55, 0.68, 0.22), {{
+            vec3(-0.72, -0.03, 0.0), vec3(-0.24, -0.01, 0.0),
+            vec3(0.24, 0.01, 0.0), vec3(0.72, 0.03, 0.0)
+        }}},
+        {0.10, 0.05, color(0.92, 0.52, 0.18), {{
+            vec3(-0.3, 0.0, 0.0), vec3(-0.3, 0.3, 0.0),
+            vec3(0.3, 0.3, 0.23), vec3(0.3, 0.3, 0.0)
+        }}}
+    }};
+
+    int strand_index = 0;
+    for (int i = 0; i < static_cast<int>(cases.size()); ++i) {
+        int column = i % 3;
+        int row = i / 3;
+        point3 anchor((column - 1) * 2.5, 0.95 + row * 1.65, 0.0);
+        std::array<point3, 4> control_points;
+        for (int j = 0; j < static_cast<int>(control_points.size()); ++j)
+            control_points[j] = anchor + cases[i].control_offsets[j];
+
+        control_points[3][2] = anchor.z() + 0.7;
+        control_points[2] = point3(control_points[3].x(), control_points[3].y(),
+                                   anchor.z() + 0.23);
+
+        if (i == 6) {
+            for (auto& control_point : control_points) {
+                vec3 offset = control_point - anchor;
+                control_point = anchor + vec3(-offset.z(), offset.y(), offset.x());
+            }
+        }
+
+        shared_ptr<material> strand_material;
+        if (strand_index % 2 == 0)
+            strand_material = make_shared<metal>(cases[i].tint, 0.05);
+        else
+            strand_material = make_shared<lambertian>(cases[i].tint);
+
+        double radius_start = (cases[i].a + cases[i].b) / 2.0;
+        double radius_end = (cases[i].a * 0.45 + cases[i].b * 1.8) / 2.0;
+        add_ellipse_sweep(world, control_points,
+                          radius_start, radius_end, radius_start, radius_end,
+                          strand_material, 1);
+        ++strand_index;
+    }
+
+    const std::array<std::array<point3, 4>, 3> chain_segments = {{
+        {{point3(-0.8, 0.0, -0.7), point3(-0.6, 0.15, -0.45),
+          point3(-0.35, 0.35, -0.2), point3(-0.1, 0.4, 0.0)}},
+        {{point3(-0.1, 0.4, 0.0), point3(0.15, 0.45, 0.2),
+          point3(0.35, 0.25, 0.4), point3(0.5, 0.0, 0.6)}},
+        {{point3(0.5, 0.0, 0.6), point3(0.65, -0.25, 0.8),
+          point3(0.7, -0.1, 1.05), point3(0.7, -0.1, 1.3)}}
+    }};
+    const std::array<double, 3> chain_angles = {-0.45, 0.0, 0.45};
+    const std::array<double, 3> chain_scales = {0.8, 1.0, 1.2};
+    for (int strand = 0; strand < 3; ++strand) {
+        point3 anchor((strand - 1) * 2.5, 5.75, 0.0);
+        double cos_angle = std::cos(chain_angles[strand]);
+        double sin_angle = std::sin(chain_angles[strand]);
+        shared_ptr<material> strand_material;
+        color tint(0.25 + 0.2 * strand, 0.7 - 0.15 * strand, 0.85);
+        if (strand_index % 2 == 0)
+            strand_material = make_shared<metal>(tint, 0.05);
+        else
+            strand_material = make_shared<lambertian>(tint);
+
+        for (std::size_t curve_index = 0; curve_index < chain_segments.size(); ++curve_index) {
+            const auto& segment = chain_segments[curve_index];
+            std::array<point3, 4> control_points;
+            for (int i = 0; i < static_cast<int>(control_points.size()); ++i) {
+                double x = chain_scales[strand] * segment[i].x();
+                double y = chain_scales[strand] * segment[i].y();
+                control_points[i] = anchor + vec3(
+                    cos_angle * x - sin_angle * y,
+                    sin_angle * x + cos_angle * y,
+                    segment[i].z());
+            }
+
+            double radius_start = 0.16 * (1.0 - double(curve_index) / chain_segments.size())
+                                + 0.07 * double(curve_index) / chain_segments.size();
+            double radius_end = 0.16 * (1.0 - double(curve_index + 1) / chain_segments.size())
+                              + 0.07 * double(curve_index + 1) / chain_segments.size();
+            add_ellipse_sweep(world, control_points,
+                              radius_start, radius_end, radius_start, radius_end,
+                              strand_material, 1);
+        }
+        ++strand_index;
+    }
+
+    world = hittable_list(make_shared<bvh_node>(world));
+
+    camera cam;
+    cam.aspect_ratio = 12.0 / 9.0;
+    cam.image_width = 5000;
+    cam.samples_per_pixel = 60;
+    cam.max_depth = 40;
+    cam.background = color(0.70, 0.80, 1.00);
+    cam.vfov = 30;
+    cam.lookfrom = point3(0, 3.1, 14);
+    cam.lookat = point3(0, 3.1, 0);
+    cam.vup = vec3(0, 1, 0);
+    cam.defocus_angle = 0;
+    cam.focus_dist = 14.2;
+    cam.render(world);
+}
+
+void elliptic_rotation_debug() {
+    hittable_list world;
+    constexpr int copy_count = 7;
+    constexpr double spacing = 1.7;
+    constexpr double initial_rotation = 90.0;
+    constexpr double rotation_step = 15.0;
+    const color pink(0.9, 0.38, 0.55);
+    auto strand_material = make_shared<metal>(pink, 0.05);
+
+    const std::array<vec3, 4> control_offsets = {{
+        vec3(-0.65, -0.25, 0.0),
+        vec3(-0.6, 0.55, 0.25),
+        vec3(0.6, 0.55, -0.25),
+        vec3(0.65, -0.25, 0.0)
+    }};
+
+    for (int copy = 0; copy < copy_count; ++copy) {
+        point3 anchor((copy - (copy_count - 1) / 2.0) * spacing, 0.0, 0.0);
+        std::array<point3, 4> control_points;
+        for (int i = 0; i < static_cast<int>(control_points.size()); ++i)
+            control_points[i] = anchor + control_offsets[i];
+
+        control_points[3][2] = anchor.z() + 0.7;
+        control_points[2] = point3(control_points[3].x(), control_points[3].y(),
+                                   anchor.z() + 0.23);
+
+        double angle = (initial_rotation + copy * rotation_step) * pi / 180.0;
+        double cos_angle = std::cos(angle);
+        double sin_angle = std::sin(angle);
+        for (auto& control_point : control_points) {
+            vec3 offset = control_point - anchor;
+            control_point = anchor + vec3(
+                cos_angle * offset.x() + sin_angle * offset.z(),
+                offset.y(),
+                -sin_angle * offset.x() + cos_angle * offset.z());
+        }
+
+        add_ellipse_sweep(world, control_points, 0.10, 0.10,
+                          strand_material, 1);
+    }
+
+    world = hittable_list(make_shared<bvh_node>(world));
+
+    camera cam;
+    cam.aspect_ratio = 16.0 / 9.0;
+    cam.image_width = 3200;
+    cam.samples_per_pixel = 50;
+    cam.max_depth = 20;
+    cam.background = color(0.70, 0.80, 1.00);
+    cam.vfov = 30;
+    cam.lookfrom = point3(0, 0, 14);
+    cam.lookat = point3(0, 0, 0);
+    cam.vup = vec3(0, 1, 0);
+    cam.defocus_angle = 0;
+    cam.focus_dist = 14.0;
+    cam.render(world);
+}
+
+void circle_rotation_debug() {
+    hittable_list world;
+    constexpr int copy_count = 7;
+    constexpr double spacing = 1.7;
+    constexpr double initial_rotation = 90.0;
+    constexpr double rotation_step = 15.0;
+    const color pink(0.9, 0.38, 0.55);
+    auto strand_material = make_shared<metal>(pink, 0.05);
+
+    const std::array<vec3, 4> control_offsets = {{
+        vec3(-0.65, -0.25, 0.0),
+        vec3(-0.6, 0.55, 0.25),
+        vec3(0.6, 0.55, -0.25),
+        vec3(0.65, -0.25, 0.0)
+    }};
+
+    for (int copy = 0; copy < copy_count; ++copy) {
+        point3 anchor((copy - (copy_count - 1) / 2.0) * spacing, 0.0, 0.0);
+        std::array<point3, 4> control_points;
+        for (int i = 0; i < static_cast<int>(control_points.size()); ++i)
+            control_points[i] = anchor + control_offsets[i];
+
+        control_points[3][2] = anchor.z() + 0.7;
+        control_points[2] = point3(control_points[3].x(), control_points[3].y(),
+                                   anchor.z() + 0.23);
+
+        double angle = (initial_rotation + copy * rotation_step) * pi / 180.0;
+        double cos_angle = std::cos(angle);
+        double sin_angle = std::sin(angle);
+        for (auto& control_point : control_points) {
+            vec3 offset = control_point - anchor;
+            control_point = anchor + vec3(
+                cos_angle * offset.x() + sin_angle * offset.z(),
+                offset.y(),
+                -sin_angle * offset.x() + cos_angle * offset.z());
+        }
+
+        add_circle_sweep(world, control_points, 0.05, 0.05,
+                         strand_material, 1);
+    }
+
+    world = hittable_list(make_shared<bvh_node>(world));
+
+    camera cam;
+    cam.aspect_ratio = 16.0 / 9.0;
+    cam.image_width = 3200;
+    cam.samples_per_pixel = 50;
+    cam.max_depth = 20;
+    cam.background = color(0.70, 0.80, 1.00);
+    cam.vfov = 30;
+    cam.lookfrom = point3(0, 0, 14);
+    cam.lookat = point3(0, 0, 0);
+    cam.vup = vec3(0, 1, 0);
+    cam.defocus_angle = 0;
+    cam.focus_dist = 14.0;
+    cam.render(world);
+}
+
 void curly_strands_showcase() {
     hittable_list world;
     constexpr double sphere_radius = 1.0;
@@ -685,7 +1231,7 @@ void curly_sphere() {
 
 
 int main() {
-    int i = 12;
+    int i = 14;
     switch (i) {
         case 1: spheres();                  break;
         case 2: checkered_spheres();        break;
@@ -700,6 +1246,11 @@ int main() {
         case 11: cornell_smoke();           break;
         case 12: book2_final(1000, 10000, 50); break;
         case 13: curly_strands_showcase();  break;
+        case 14: elliptic_sweep_test();      break;
+        case 15: elliptic_rotation_debug();  break;
+        case 16: circle_rotation_debug();    break;
+        case 17: circular_sweep_test();      break;
+        case 18: circular_ellipse_sweep_test(); break;
 
     }
 }

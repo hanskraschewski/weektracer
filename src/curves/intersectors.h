@@ -58,28 +58,36 @@ struct RayEllipticCylinderIntersection {
     double s;
     double dt;
     double dp;  // |c(t)-F|2
+    double dc;
+    double sp;
 
     // calculates
     inline bool intersect(double a, double b) {
-        double ddd = cd.x()*cd.z() + cd.z()* cd.z();
-        double cdcd = ddd + cd.z()*cd.z();
-        dp          = (c0.x() * c0.x() + c0.y() * c0.y()); 
-        double c0c0 = dot(c0, c0);
-        double cdd  = c0.x() * cd.x() + c0.y() * cd.y(); 
-        double c0cd = cdd + cd.z() * cd.z();
-        double cdz2 = cd.z() * cd.z();
+        double byaa = 1.0 / (a*a);
+        double bybb = 1.0 / (b*b);
 
-        double c = cdz2;
-        double be = c0.z() * cdz2;
-        double ah = cdd * (cdd - 2 * c0cd) + cdcd * (c0c0 - 1);
+        double v1zz = v1.z() * v1.z();
+        double v2zz = v2.z() * v2.z();
 
-        double det = b*b - a*c;
-        s          = (b - (det > 0 ? sqrt(det) : 0))/c;
-        dt         = (s*cd.z() - cdd)/ddd;
-        
-        //dc         = s*s + dp;
-        //sp         = cdd/cd.z();
-        //dp        += sp*sp;
+        double cv1 = dot(c0, v1);
+        double cv2 = dot(c0, v2);
+
+        double cdd  = dot(c0, cd);
+        double cdcd = dot(cd, cd);
+        dp = (c0.x() * c0.x() + c0.y() * c0.y()); 
+
+        double c = byaa*v1zz + bybb * v2zz;
+        double be = (byaa * v1.z() * cv1 + bybb * v2.z() * cv2);
+        double ah = byaa * cv1 * cv1 + bybb * cv2 * cv2 - 1;
+
+        double det  = be * be - ah * c;
+        double s1           = (be + (det > 0 ? sqrt(det) : 0))/c;
+        double s2 = (be - (det > 0 ? sqrt(det) : 0))/c;
+        s = std::min(s1, s2);
+        dt          = (s*cd.z() - cdd)/cdcd;
+        dc         = s*s + dp;
+        sp         = cdd/cd.z();
+        dp        += sp*sp;
 
         return det > 0;
     }

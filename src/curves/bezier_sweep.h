@@ -202,34 +202,34 @@ class CircleSweep {
             return false;                              // hit the iteration cap, not converged
         }
 
-    double radius(double t) const {
-        return ((1-t) * r1 + t * r2);
-    }
+        double radius(double t) const {
+            return ((1-t) * r1 + t * r2);
+        }
 
-    const CubicBezier& get_centerline() const {
-        return centerline;
-    }
+        const CubicBezier& get_centerline() const {
+            return centerline;
+        }
 
-    aabb get_bounding_box(double t_min, double t_max) const {
-        double h = t_max-t_min;
-            double R = std::fmax(radius(t_min), radius(t_max));
-            point3 q0, q1, q2, q3;
-            point3 ca, cb;
-            vec3 ta, tb;
-            ca = centerline.curve_point(t_min); cb = centerline.curve_point(t_max);
-            ta = centerline.tangent(t_min);     tb = centerline.tangent(t_max);
-            q0 = ca;
-            q1 = ca + (h/3.0)*ta;
-            q2 = cb - (h/3.0)*tb;
-            q3 = cb;
+        aabb get_bounding_box(double t_min, double t_max) const {
+            double h = t_max-t_min;
+                double R = std::fmax(radius(t_min), radius(t_max));
+                point3 q0, q1, q2, q3;
+                point3 ca, cb;
+                vec3 ta, tb;
+                ca = centerline.curve_point(t_min); cb = centerline.curve_point(t_max);
+                ta = centerline.tangent(t_min);     tb = centerline.tangent(t_max);
+                q0 = ca;
+                q1 = ca + (h/3.0)*ta;
+                q2 = cb - (h/3.0)*tb;
+                q3 = cb;
 
-            aabb hull(aabb(q0, q1), aabb(q2, q3));
+                aabb hull(aabb(q0, q1), aabb(q2, q3));
 
-            return aabb(
-                interval(hull.x.min - R, hull.x.max + R),
-                interval(hull.y.min - R, hull.y.max + R),
-                interval(hull.z.min - R, hull.z.max + R));
-    }
+                return aabb(
+                    interval(hull.x.min - R, hull.x.max + R),
+                    interval(hull.y.min - R, hull.y.max + R),
+                    interval(hull.z.min - R, hull.z.max + R));
+        }
 
     private:
         shared_ptr<material> mat;
@@ -241,10 +241,31 @@ class CircleSweep {
 
 class EllipseSweep {
     public:
-        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a, double b) 
-                :  centerline(control_points), mat(mat), a(a), b(b) {
+
+        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a1, double a2,
+                double b1, double b2) 
+                :  centerline(control_points), mat(mat), a1(a1), a2(a2), b1(b1), b2(b2) {
             precompute_rmf();
         }
+
+        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a, double b) 
+                :  centerline(control_points), mat(mat), a1(a), a2(a), b1(b), b2(b) {
+            precompute_rmf();
+        }
+
+        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a1, double a2,
+            double b1, double b2, vec3 frame) 
+                :  centerline(control_points), mat(mat), a1(a1), a2(a2), b1(b1), b2(b2) {
+            precompute_rmf(frame);
+        }
+
+        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a,
+            double b, vec3 frame) 
+                :  centerline(control_points), mat(mat), a1(a), a2(a), b1(b), b2(b) {
+            precompute_rmf(frame);
+        }
+
+
 
         bool hit_segment(const ray& r, interval ray_t, double t_min, double t_max, hit_record& rec) const {
             RaySpace ray_space = RaySpace(r);
@@ -288,11 +309,24 @@ class EllipseSweep {
             }
             else {
                 // TODO: adjust for ellipse shape
+            
                 point3 world_c = curve.curve_point(t);
-                vec3 world_dc = curve.tangent(t);
-                vec3 v = p - world_c;
-                n = v - dot(v, world_dc)*world_dc/world_dc.length_squared();
-                n = unit_vector(n);
+                vec3 tangent = unit_vector(curve.tangent(t));
+                vec3 axis1, axis2;
+                axes(t, axis1, axis2);
+                double a = get_a(t);
+                double b = get_b(t);
+
+                axis1 = unit_vector(axis1 - dot(axis1, tangent) * tangent);
+                axis2 = unit_vector(cross(tangent, axis1));
+
+                vec3 offset = p - world_c;
+                double x = dot(offset, axis1);
+                double y = dot(offset, axis2);
+                
+                n = unit_vector((x / (a * a)) * axis1
+                            + (y / (b * b)) * axis2);
+                rec.normal = n;
             }
             rec.set_face_normal(r, n);
             rec.t = s;
@@ -326,15 +360,15 @@ class EllipseSweep {
                 rc.c0 = centerline.curve_point(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
                 rc.cd = centerline.tangent(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
                 axes(t, rc.v1, rc.v2);
-                ray_space.to_local_vec(rc.v1);
-                ray_space.to_local_vec(rc.v2);
+                rc.v1 = ray_space.to_local_vec(rc.v1);
+                rc.v2 = ray_space.to_local_vec(rc.v2);
 
-                bool real = rc.intersect(a, b);
+                bool real = rc.intersect(get_a(t), get_b(t));
                 
                 // converged: decide now, while s and t still belong together
                 if (std::fabs(rc.dt) < eps) {
                     if (!real) return false;          // converged phantom = near miss
-                    s_out = rc.s + rc.c0.z();
+                    s_out = rc.s;
                     t_out = t;
                     return true;
                 }
@@ -366,14 +400,91 @@ class EllipseSweep {
                 has_prev = true;
 
                 // buttend hit logic missing
+                if (t < t_min || t > t_max) {
+                    
+                    bool at_true_end = (t < t_min && t_min == 0.0) || (t > t_max && t_max == 1.0);
+                    if (!at_true_end) return false;   // interior joint: neighbor handles it
+                    
+                    t = (t < t_min) ? t_min : t_max;
+                    rc.c0 = centerline.curve_point(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
+                    rc.cd = centerline.tangent(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
+                    vec3 v1, v2;
+                    axes(t, v1, v2);
+                    double a = get_a(t);
+                    double b = get_b(t);
+                    rc.v1 = ray_space.to_local_vec(v1);
+                    rc.v2 = ray_space.to_local_vec(v2);
+                    rc.intersect(a, b);
+
+                    bool enters_from_outside = (t == 0) ? rc.cd.z() > 0 : rc.cd.z() < 0;
+                    if (!enters_from_outside)
+                        return false;
+                    
+                    double u = dot(vec3(0,0,rc.sp) - rc.c0, rc.v1);
+                    double w = dot(vec3(0,0,rc.sp) - rc.c0, rc.v2);
+
+                    if ((u*u)/(a*a) + (w*w)/(b*b) <= 1) {
+                        s_out = rc.sp;
+                        t_out = t;
+                        is_cap = true;
+                        return true;
+                    }
+                    
+                    return false;
+                }
             }
             return false;
+        }
+
+        // interpolates frame axis orthogonal to tangent from procomputed rmf using current t
+        void axes(double t, vec3& v1, vec3& v2) const {
+            t = interval(0.0, 1.0).clamp(t);
+
+            const double position = t * (frame.size() - 1);
+            int i = static_cast<int>(std::floor(position));
+            int j = std::min(i + 1, static_cast<int>(frame.size()) - 1);
+            double blend = position - i;
+            vec3 axis = unit_vector(frame[i] * (1.0 - blend) + frame[j] * blend);
+            vec3 tan = unit_vector(centerline.tangent(t));
+
+            axis = unit_vector(axis - dot(axis, tan) * tan);
+            v1 = axis;
+            v2 = unit_vector(cross(tan, axis));
+        }
+
+        double get_a(double t) const {
+            return a1 * (1 - t) + a2 * t;
+        }
+
+        double get_b(double t) const {
+            return b1 * (1 - t) + b2 * t;
+        }
+
+        aabb get_bounding_box(double t_min, double t_max) const {
+            double h = t_max-t_min;
+            double R = std::fmax(std::fmax(a1,a2), std::fmax(b1, b2));
+            point3 q0, q1, q2, q3;
+            point3 ca, cb;
+            vec3 ta, tb;
+            ca = centerline.curve_point(t_min); cb = centerline.curve_point(t_max);
+            ta = centerline.tangent(t_min);     tb = centerline.tangent(t_max);
+            q0 = ca;
+            q1 = ca + (h/3.0)*ta;
+            q2 = cb - (h/3.0)*tb;
+            q3 = cb;
+
+            aabb hull(aabb(q0, q1), aabb(q2, q3));
+
+            return aabb(
+                interval(hull.x.min - R, hull.x.max + R),
+                interval(hull.y.min - R, hull.y.max + R),
+                interval(hull.z.min - R, hull.z.max + R));
         }
 
     private:
         shared_ptr<material> mat;
         CubicBezier centerline;
-        double a, b;
+        double a1, a2, b1, b2;
         std::array<vec3, 64> frame = {};
 
         // helper function to precompute rotation minimizing frames along curve in array
@@ -408,41 +519,38 @@ class EllipseSweep {
                 ct = ct_next;
             }
         }
+        
+        void precompute_rmf(const vec3& v) {
+            double step_size = 1.0 / (frame.size() - 1.0);
+            double eps = 1e-12;
+            vec3 c = centerline.curve_point(0);
+            vec3 ct = unit_vector(centerline.tangent(0));
+            vec3 r = v;
+            frame[0] = r;
+            vec3 c_next, ct_next;
+            for (int i = 0; i < frame.size() - 1; i++)
+            {
+                double next = double(i + 1) * step_size;
+                c_next = centerline.curve_point(next);
+                ct_next = unit_vector(centerline.tangent(next));
+                vec3 v1 = c_next - c;
+                if (v1.length_squared() < eps) {
+                    r = unit_vector(r - dot(r, ct_next) * ct_next);
+                } else {
+                    v1 = unit_vector(v1);
+                    vec3 v2 = ct_next - reflect(ct, v1);
+                    if (v2.length_squared() < eps)
+                        r = reflect(r, v1);
+                    else
+                        r = reflect(reflect(r, v1), unit_vector(v2));
+                }
 
-        // interpolates frame axis orthogonal to tangent from procomputed rmf using current t
-        void axes(double t, vec3& v1, vec3& v2) const {
-            t = interval(0.0, 1.0).clamp(t);
+                frame[i + 1] = r;
 
-            const double position = t * (frame.size() - 1);
-            int i = static_cast<int>(std::floor(position));
-            int j = std::min(i + 1, static_cast<int>(frame.size()) - 1);
-            double blend = position - i;
-            vec3 axis = unit_vector(frame[i] * (1.0 - blend) + frame[j] * blend);
-            vec3 tan = unit_vector(centerline.tangent(t));
-
-            v1 = axis;
-            v2 = unit_vector(cross(tan, axis));
+                c = c_next;
+                ct = ct_next;
+            }
         }
 
-        aabb get_bounding_box(double t_min, double t_max) const {
-            double h = t_max-t_min;
-            double R = std::fmax(std::max(a, b), std::max(a,b));
-            point3 q0, q1, q2, q3;
-            point3 ca, cb;
-            vec3 ta, tb;
-            ca = centerline.curve_point(t_min); cb = centerline.curve_point(t_max);
-            ta = centerline.tangent(t_min);     tb = centerline.tangent(t_max);
-            q0 = ca;
-            q1 = ca + (h/3.0)*ta;
-            q2 = cb - (h/3.0)*tb;
-            q3 = cb;
-
-            aabb hull(aabb(q0, q1), aabb(q2, q3));
-
-            return aabb(
-                interval(hull.x.min - R, hull.x.max + R),
-                interval(hull.y.min - R, hull.y.max + R),
-                interval(hull.z.min - R, hull.z.max + R));
-        }
 };
 #endif
