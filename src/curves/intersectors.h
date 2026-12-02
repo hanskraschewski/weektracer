@@ -58,6 +58,8 @@ struct RayEllipticCylinderIntersection {
     double s;
     double dt;
     double dp;  // |c(t)-F|2
+    double dc;
+    double sp;
 
     // calculates
     inline bool intersect(double a, double b) {

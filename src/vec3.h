@@ -176,7 +176,7 @@ struct ortho_basis {
 inline ortho_basis ortho_basis_from_vec(const vec3& v) {
     vec3 b0, b1, b2;
     b0 = unit_vector(v);
-    double sign = copysignf(1.0f, b0.z());
+    double sign = copysignf(1.0f, float(b0.z()));
     const double a = -1.0f / (sign + b0.z());
     const double b = b0.x() * b0.y() * a;
     b1 = vec3(1.0f + sign * b0.x() * b0.x() * a, sign * b, -sign * b0.x());
