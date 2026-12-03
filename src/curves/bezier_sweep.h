@@ -142,6 +142,7 @@ class CircleSweep {
             for (int iter = 0; iter < max_iter; ++iter) {
                 rc.c0 = centerline.curve_point(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
                 rc.cd = centerline.tangent(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
+
                 bool real = rc.intersect(radius(t), dr);
                 
                 // converged: decide now, while s and t still belong together
@@ -189,6 +190,7 @@ class CircleSweep {
                     rc.cd = centerline.tangent(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
                     double r_end = radius(t);
                     rc.intersect(r_end, dr);
+                    
                     bool enters_from_outside = (t == 0) ? rc.cd.z() > 0 : rc.cd.z() < 0;
                     if(enters_from_outside && rc.dp < r_end*r_end) {
                         s_out = rc.sp + rc.c0.z();
