@@ -190,6 +190,12 @@ inline vec3 to_basis(const ortho_basis& basis, const vec3& v) {
     return vec3(dot(v, basis.b1), dot(v, basis.b2), dot(v, basis.b0));
 }
 
+inline vec3 rotate(const vec3& v, const vec3& axis, double angle) {
+    double cos_theta = std::cos(angle);
+    double sin_theta = std::sin(angle);
+    return unit_vector(v * cos_theta + cross(axis, v) * sin_theta + axis * dot(axis, v) * (1 - cos_theta));
+}
+
 
 
 #endif

@@ -40,7 +40,6 @@ class camera {
                     for (int sample = 0; sample < samples_per_pixel; sample++) {
                         ray r = get_ray(i, j);
                         pixel_color += ray_color(r, max_depth, world);
-                        //pixel_color += ao_ray_color(r, world);
                     }
 
                     image[j * image_width + i] = pixel_samples_scale * pixel_color;
