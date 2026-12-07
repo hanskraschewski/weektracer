@@ -3,6 +3,7 @@
 
 #include "intersectors.h"
 #include <array>
+#include <optional>
 
 class RaySpace {
     public:
@@ -142,6 +143,7 @@ class CircleSweep {
             for (int iter = 0; iter < max_iter; ++iter) {
                 rc.c0 = centerline.curve_point(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
                 rc.cd = centerline.tangent(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
+
                 bool real = rc.intersect(radius(t), dr);
                 
                 // converged: decide now, while s and t still belong together
@@ -189,6 +191,7 @@ class CircleSweep {
                     rc.cd = centerline.tangent(t, u0_rcc, u1_rcc, u2_rcc, u3_rcc);
                     double r_end = radius(t);
                     rc.intersect(r_end, dr);
+                    
                     bool enters_from_outside = (t == 0) ? rc.cd.z() > 0 : rc.cd.z() < 0;
                     if(enters_from_outside && rc.dp < r_end*r_end) {
                         s_out = rc.sp + rc.c0.z();
@@ -243,26 +246,27 @@ class EllipseSweep {
     public:
 
         EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a1, double a2,
-                double b1, double b2) 
+                double b1, double b2, double radians = 0.0) 
                 :  centerline(control_points), mat(mat), a1(a1), a2(a2), b1(b1), b2(b2) {
-            precompute_rmf();
+            precompute_rmf(std::nullopt, radians);
         }
 
-        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a, double b) 
+        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a, double b
+                , double radians = 0.0) 
                 :  centerline(control_points), mat(mat), a1(a), a2(a), b1(b), b2(b) {
-            precompute_rmf();
+            precompute_rmf(std::nullopt, radians);
         }
 
         EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a1, double a2,
-            double b1, double b2, vec3 frame) 
+            double b1, double b2, vec3 frame, double radians = 0.0) 
                 :  centerline(control_points), mat(mat), a1(a1), a2(a2), b1(b1), b2(b2) {
-            precompute_rmf(frame);
+            precompute_rmf(frame, radians);
         }
 
         EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a,
-            double b, vec3 frame) 
+            double b, vec3 frame, double radians = 0.0) 
                 :  centerline(control_points), mat(mat), a1(a), a2(a), b1(b), b2(b) {
-            precompute_rmf(frame);
+            precompute_rmf(frame, radians);
         }
 
 
@@ -485,47 +489,30 @@ class EllipseSweep {
         shared_ptr<material> mat;
         CubicBezier centerline;
         double a1, a2, b1, b2;
-        std::array<vec3, 64> frame = {};
+        std::array<vec3, 32> frame = {};
 
         // helper function to precompute rotation minimizing frames along curve in array
-        void precompute_rmf() {
+        void precompute_rmf(std::optional<vec3> initial_v1 = std::nullopt, double radians = 0.0) {
             double step_size = 1.0 / (frame.size() - 1.0);
+            double angle_step = radians / (frame.size() - 1.0);
             double eps = 1e-12;
             vec3 c = centerline.curve_point(0);
             vec3 ct = unit_vector(centerline.tangent(0));
-            vec3 r = random_ortho_vector(ct);
-            frame[0] = r;
-            vec3 c_next, ct_next;
-            for (int i = 0; i < frame.size() - 1; i++)
-            {
-                double next = double(i + 1) * step_size;
-                c_next = centerline.curve_point(next);
-                ct_next = unit_vector(centerline.tangent(next));
-                vec3 v1 = c_next - c;
-                if (v1.length_squared() < eps) {
-                    r = unit_vector(r - dot(r, ct_next) * ct_next);
-                } else {
-                    v1 = unit_vector(v1);
-                    vec3 v2 = ct_next - reflect(ct, v1);
-                    if (v2.length_squared() < eps)
-                        r = reflect(r, v1);
-                    else
-                        r = reflect(reflect(r, v1), unit_vector(v2));
-                }
 
-                frame[i + 1] = r;
+            vec3 r;
+            if (initial_v1.has_value()) {
+                // Make the supplied vector perpendicular to the starting tangent.
+                r = *initial_v1 - dot(*initial_v1, ct) * ct;
 
-                c = c_next;
-                ct = ct_next;
+                // A zero or tangent-parallel input cannot define a frame axis.
+                if (r.length_squared() < eps)
+                    r = random_ortho_vector(ct);
+                else
+                    r = unit_vector(r);
+            } else {
+                r = random_ortho_vector(ct);
             }
-        }
-        
-        void precompute_rmf(const vec3& v) {
-            double step_size = 1.0 / (frame.size() - 1.0);
-            double eps = 1e-12;
-            vec3 c = centerline.curve_point(0);
-            vec3 ct = unit_vector(centerline.tangent(0));
-            vec3 r = v;
+
             frame[0] = r;
             vec3 c_next, ct_next;
             for (int i = 0; i < frame.size() - 1; i++)
@@ -544,7 +531,7 @@ class EllipseSweep {
                     else
                         r = reflect(reflect(r, v1), unit_vector(v2));
                 }
-
+                if (radians != 0) r = rotate(r, ct_next, angle_step);
                 frame[i + 1] = r;
 
                 c = c_next;

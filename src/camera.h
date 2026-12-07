@@ -37,11 +37,16 @@ class camera {
                 //#pragma omp parallel for
                 for (int i = 0; i < image_width; i++) {
                     color pixel_color(0,0,0);
-                    for (int sample = 0; sample < samples_per_pixel; sample++) {
-                        ray r = get_ray(i, j);
-                        pixel_color += ray_color(r, max_depth, world);
-                        //pixel_color += ao_ray_color(r, world);
+                    for (int s_j = 0; s_j < sqrt_spp; s_j++)
+                    {
+                        for (int s_i = 0; s_i < sqrt_spp; s_i++)
+                        {
+                            ray r = get_ray(i, j, s_i, s_j);
+                            pixel_color +=ray_color(r, max_depth, world);
+                        }
+                        
                     }
+                    
 
                     image[j * image_width + i] = pixel_samples_scale * pixel_color;
                 }
@@ -61,6 +66,8 @@ class camera {
     private:
         int    image_height;   // Rendered image height
         double pixel_samples_scale; // color scale factor for a sum of pixel samples
+        int sqrt_spp;
+        double recip_sqrt_spp;
         point3 center;         // Camera center
         point3 pixel00_loc;    // Location of pixel 0, 0
         vec3   pixel_delta_u;  // Offset to pixel to the right
@@ -73,7 +80,10 @@ class camera {
             image_height = int(image_width / aspect_ratio);
             image_height = (image_height < 1) ? 1 : image_height;
 
-            pixel_samples_scale = 1.0/samples_per_pixel;
+            sqrt_spp = int(std::sqrt(samples_per_pixel));
+            pixel_samples_scale = 1.0 / (sqrt_spp * sqrt_spp);
+            recip_sqrt_spp = 1.0 / sqrt_spp;
+
             center = lookfrom;
 
             // Determine viewport dimensions.
@@ -105,11 +115,12 @@ class camera {
              defocus_disk_v = v * defocus_radius;
         }
 
-        ray get_ray(int i, int j) const {
-            // Construct a camera ray originating from the defocus disk and directed at a randomly
-            // sampled point around the pixel location i, j.
+        ray get_ray(int i, int j, int s_i, int s_j) const {
+             // Construct a camera ray originating from the defocus disk and directed at a randomly
+            // sampled point around the pixel location i, j for stratified sample square s_i, s_j.
 
-            auto offset = sample_square();
+
+            auto offset = sample_square_stratified(s_i, s_j);
             auto pixel_sample = pixel00_loc
                                 + ((i + offset.x()) * pixel_delta_u)
                                 + ((j + offset.y()) * pixel_delta_v);
@@ -127,7 +138,14 @@ class camera {
             return center + (p[0] * defocus_disk_u + (p[1] * defocus_disk_v));
         }
 
+        vec3 sample_square_stratified(int s_i, int s_j) const {
+            // Returns the vector to a random point in the square sub-pixel specified by grid
+            // indices s_i and s_j, for an idealized unit square pixel [-.5,-.5] to [+.5,+.5].
+            auto px = ((s_i + random_double()) * recip_sqrt_spp) - 0.5;
+            auto py = ((s_j + random_double()) * recip_sqrt_spp) - 0.5;
 
+            return vec3(px, py, 0);
+        }
         vec3 sample_square() const {
             return vec3(random_double() - 0.5, random_double() - 0.5, 0);
         }
@@ -146,8 +164,12 @@ class camera {
 
             if (!rec.mat->scatter(r, rec, attenuation, scattered))
                 return color_from_emission;
+            
+            double scattering_pdf = rec.mat->scattering_pdf(r, rec, scattered);
+            double pdf_value = 1 / (2 * pi);
 
-            color color_from_scatter = attenuation * ray_color(scattered, depth-1, world);
+            color color_from_scatter = 
+                (attenuation * scattering_pdf * ray_color(scattered, depth - 1, world)) / pdf_value;
 
             return color_from_emission + color_from_scatter;
         }
