@@ -1343,6 +1343,97 @@ inline void elliptic_flow_test() {
     cam.render(world);
 }
 
+inline void elliptic_torus_test() {
+    hittable_list world;
+    auto ground_material = make_shared<lambertian>(color(0.42, 0.44, 0.47));
+    world.add(make_shared<sphere>(point3(0, -101.0, 0), 100.0, ground_material));
+
+    constexpr int torus_count = 8;
+    constexpr int curves_per_torus = 4;
+    constexpr double bezier_circle_factor = 0.5522847498307936;
+    const std::array<double, torus_count> major_radii = {
+        0.72, 0.88, 1.04, 1.20, 0.78, 0.94, 1.10, 1.26
+    };
+    const std::array<double, torus_count> semi_axes_a = {
+        0.12, 0.18, 0.24, 0.30, 0.28, 0.22, 0.16, 0.11
+    };
+    const std::array<double, torus_count> semi_axes_b = {
+        0.20, 0.13, 0.17, 0.12, 0.10, 0.29, 0.25, 0.19
+    };
+    const std::array<color, torus_count> colors = {{
+        color(0.85, 0.22, 0.18), color(0.95, 0.52, 0.12),
+        color(0.78, 0.72, 0.16), color(0.28, 0.68, 0.30),
+        color(0.10, 0.60, 0.72), color(0.18, 0.38, 0.82),
+        color(0.52, 0.28, 0.78), color(0.86, 0.30, 0.56)
+    }};
+
+    for (int twist_row = 0; twist_row < 2; ++twist_row) {
+        for (int torus = 0; torus < torus_count; ++torus) {
+            int column = torus % 4;
+            int row = torus / 4;
+            double vertical_offset = twist_row == 0 ? 0.0 : 5.2;
+            double stagger_offset = row == 1 ? -3.4 : 0.0;
+            point3 center(-5.1 + 3.4 * column + stagger_offset,
+                          1.25 + 2.6 * row + vertical_offset, 0.0);
+            double major_radius = major_radii[torus];
+            bool faces_camera = torus % 2 == 1;
+            vec3 circle_axis_u(1.0, 0.0, 0.0);
+            vec3 circle_axis_v(0.0, 0.0, 1.0);
+            vec3 initial_frame(0.0, 1.0, 0.0);
+            if (faces_camera) {
+                vec3 toward_camera = unit_vector(vec3(0.0, 5.1, 25.0));
+                circle_axis_v = unit_vector(cross(toward_camera, circle_axis_u));
+                initial_frame = circle_axis_u;
+            }
+
+            std::vector<std::array<point3, 4>> control_points;
+            control_points.reserve(curves_per_torus);
+            for (int curve = 0; curve < curves_per_torus; ++curve) {
+                double angle0 = curve * pi / 2.0;
+                double angle1 = (curve + 1) * pi / 2.0;
+                point3 p0 = center + major_radius
+                    * (std::cos(angle0) * circle_axis_u + std::sin(angle0) * circle_axis_v);
+                point3 p3 = center + major_radius
+                    * (std::cos(angle1) * circle_axis_u + std::sin(angle1) * circle_axis_v);
+                vec3 tangent0 = -std::sin(angle0) * circle_axis_u
+                              + std::cos(angle0) * circle_axis_v;
+                vec3 tangent1 = -std::sin(angle1) * circle_axis_u
+                              + std::cos(angle1) * circle_axis_v;
+
+                control_points.push_back({
+                    p0,
+                    p0 + tangent0 * (bezier_circle_factor * major_radius),
+                    p3 - tangent1 * (bezier_circle_factor * major_radius),
+                    p3
+                });
+            }
+
+            auto torus_material = make_shared<lambertian>(colors[torus]);
+            double twist = twist_row == 0 ? 0.0 : (torus + 1) * 2.0 * pi;
+            add_ellipse_strand(world, control_points.size(), control_points,
+                               semi_axes_a[torus], semi_axes_a[torus],
+                               semi_axes_b[torus], semi_axes_b[torus],
+                               torus_material, twist, 32, initial_frame);
+        }
+    }
+
+    world = hittable_list(make_shared<bvh_node>(world));
+
+    camera cam;
+    cam.aspect_ratio = 16.0 / 9.0;
+    cam.image_width = 3000;
+    cam.samples_per_pixel = 60;
+    cam.max_depth = 30;
+    cam.background = color(0.70, 0.80, 1.00);
+    cam.vfov = 32;
+    cam.lookfrom = point3(0, 10.1, 25.0);
+    cam.lookat = point3(0, 5.0, 0);
+    cam.vup = vec3(0, 1, 0);
+    cam.defocus_angle = 0;
+    cam.focus_dist = (cam.lookfrom - cam.lookat).length();
+    cam.render(world);
+}
+
 
 
 #endif

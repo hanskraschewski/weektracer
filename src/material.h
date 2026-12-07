@@ -22,6 +22,11 @@ class material {
         virtual color emitted(double u, double v, const point3& p) const {
             return color(0,0,0);
         }
+
+        virtual double scattering_pdf(const ray& r_in, const hit_record& rec, const ray& scattered) 
+        const {
+            return 0;
+        }
 };
 
 class lambertian : public material {
@@ -40,6 +45,13 @@ class lambertian : public material {
             attenuation = tex->value(rec.u, rec.v, rec.p);
             return true;
         }
+
+        double scattering_pdf(const ray& r_in, const hit_record& rec, const ray& scattered)
+        const override {
+            auto cos_theta = dot(rec.normal, unit_vector(scattered.direction()));
+            return cos_theta < 0 ? 0 : cos_theta/pi;
+        }
+
         color get_albedo(const hit_record& rec) const { 
             return tex->value(rec.u, rec.v, rec.p);
         };
