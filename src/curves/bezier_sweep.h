@@ -5,6 +5,8 @@
 #include <array>
 #include <optional>
 
+
+
 class RaySpace {
     public:
         RaySpace(const ray& r) {
@@ -59,6 +61,48 @@ class CubicBezier {
     private:
         vec3 u0, u1, u2, u3;
 };
+
+class ArcLengthMap {
+    public: 
+        ArcLengthMap(const CubicBezier& curve, int n_samples = 200) {
+            n_samples = std::max(n_samples, 2);
+            samples.resize(n_samples);
+            step = 1.0 / (n_samples - 1);
+            samples[0] = 0.0;
+            vec3 prev_point = curve.curve_point(0.0);
+            for (int i = 1; i < n_samples; ++i) {
+                double t = i * step;
+                vec3 current_point = curve.curve_point(t);
+                samples[i] = samples[i - 1] + (current_point - prev_point).length();
+                prev_point = current_point;
+            }
+            length = samples.back();
+        }
+
+        double get_s(double t) const {
+            t = std::clamp(t, 0.0, 1.0);
+            double u = t / step;
+            int last = int(samples.size()) - 2;
+            int lower = std::clamp(int(std::floor(u)), 0, last);
+            double k = u - lower;    
+
+            return samples[lower] * (1.0 - k) + samples[lower + 1] * k;
+        }
+
+        double get_s_normalized(double t) const {
+            return length > 0.0 ? get_s(t) / length : t;  // degenerate curve: fall back to t
+        }
+
+        double get_length() const {
+            return length;
+        }
+    private:
+        std::vector<double> samples;
+        double step;
+        double length;
+
+};
+
 
 class CircleSweep {
     public:
@@ -242,33 +286,26 @@ class CircleSweep {
 
 };
 
+struct EllipseData {
+    double a1, a2, b1, b2;
+    double rotation = 0.0;
+    std::optional<vec3> initial_frame;          // replaces near_zero() sentinel
+    const ArcLengthMap* arc_map = nullptr;      // optional, sweep builds one if null
+};
+
 class EllipseSweep {
     public:
 
-        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a1, double a2,
-                double b1, double b2, double radians = 0.0) 
-                :  centerline(control_points), mat(mat), a1(a1), a2(a2), b1(b1), b2(b2) {
-            precompute_rmf(std::nullopt, radians);
+        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, const EllipseData& d) 
+        : centerline(control_points), mat(mat), data(d) {
+            std::optional<ArcLengthMap> fallback;   
+            if (data.arc_map == nullptr) {
+                fallback.emplace(centerline);
+                data.arc_map = &*fallback;
+            }
+            precompute_rmf();
+            data.arc_map = nullptr;   
         }
-
-        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a, double b
-                , double radians = 0.0) 
-                :  centerline(control_points), mat(mat), a1(a), a2(a), b1(b), b2(b) {
-            precompute_rmf(std::nullopt, radians);
-        }
-
-        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a1, double a2,
-            double b1, double b2, vec3 frame, double radians = 0.0) 
-                :  centerline(control_points), mat(mat), a1(a1), a2(a2), b1(b1), b2(b2) {
-            precompute_rmf(frame, radians);
-        }
-
-        EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, double a,
-            double b, vec3 frame, double radians = 0.0) 
-                :  centerline(control_points), mat(mat), a1(a), a2(a), b1(b), b2(b) {
-            precompute_rmf(frame, radians);
-        }
-
 
 
         bool hit_segment(const ray& r, interval ray_t, double t_min, double t_max, hit_record& rec) const {
@@ -457,16 +494,16 @@ class EllipseSweep {
         }
 
         double get_a(double t) const {
-            return a1 * (1 - t) + a2 * t;
+            return data.a1 * (1 - t) + data.a2 * t;
         }
 
         double get_b(double t) const {
-            return b1 * (1 - t) + b2 * t;
+            return data.b1 * (1 - t) + data.b2 * t;
         }
 
         aabb get_bounding_box(double t_min, double t_max) const {
             double h = t_max-t_min;
-            double R = std::fmax(std::fmax(a1,a2), std::fmax(b1, b2));
+            double R = std::fmax(std::fmax(data.a1,data.a2), std::fmax(data.b1, data.b2));
             point3 q0, q1, q2, q3;
             point3 ca, cb;
             vec3 ta, tb;
@@ -488,13 +525,16 @@ class EllipseSweep {
     private:
         shared_ptr<material> mat;
         CubicBezier centerline;
-        double a1, a2, b1, b2;
+        EllipseData data;
         std::array<vec3, 32> frame = {};
 
         // helper function to precompute rotation minimizing frames along curve in array
-        void precompute_rmf(std::optional<vec3> initial_v1 = std::nullopt, double radians = 0.0) {
+        void precompute_rmf() {
+            const ArcLengthMap& map = *data.arc_map;
+            const double radians = data.rotation;
+            const std::optional<vec3>& initial_v1 = data.initial_frame;
+
             double step_size = 1.0 / (frame.size() - 1.0);
-            double angle_step = radians / (frame.size() - 1.0);
             double eps = 1e-12;
             vec3 c = centerline.curve_point(0);
             vec3 ct = unit_vector(centerline.tangent(0));
@@ -515,6 +555,7 @@ class EllipseSweep {
 
             frame[0] = r;
             vec3 c_next, ct_next;
+            double prev_t = 0.0;
             for (int i = 0; i < frame.size() - 1; i++)
             {
                 double next = double(i + 1) * step_size;
@@ -531,8 +572,12 @@ class EllipseSweep {
                     else
                         r = reflect(reflect(r, v1), unit_vector(v2));
                 }
-                if (radians != 0) r = rotate(r, ct_next, angle_step);
+                if (radians != 0) {
+                    double angle = radians * (map.get_s_normalized(next) - map.get_s_normalized(prev_t));
+                    r = rotate(r, ct_next, angle);
+                }
                 frame[i + 1] = r;
+                prev_t = next;
 
                 c = c_next;
                 ct = ct_next;
@@ -540,4 +585,5 @@ class EllipseSweep {
         }
 
 };
+
 #endif
