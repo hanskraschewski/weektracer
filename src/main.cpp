@@ -397,7 +397,7 @@ void earth() {
 }
 
 int main() {
-    int i = 23;
+    int i = 21;
 
 
     switch (i) {

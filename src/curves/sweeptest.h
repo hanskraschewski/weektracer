@@ -732,16 +732,15 @@ inline void elliptic_strand_caps_test() {
                 b_end = curve_index == 2 ? round_radius : flat_radius;
             }
 
-            shared_ptr<EllipseSweep> sweep;
-            if (curve_index == 0) {
-                sweep = make_shared<EllipseSweep>(
-                    control_points, strand_material,
-                    a_start, a_end, b_start, b_end);
-            } else {
-                sweep = make_shared<EllipseSweep>(
-                    control_points, strand_material,
-                    a_start, a_end, b_start, b_end, frame);
-            }
+            EllipseData sweep_data;
+            sweep_data.a1 = a_start;
+            sweep_data.a2 = a_end;
+            sweep_data.b1 = b_start;
+            sweep_data.b2 = b_end;
+            if (curve_index != 0)
+                sweep_data.initial_frame = frame;
+            auto sweep = make_shared<EllipseSweep>(
+                control_points, strand_material, sweep_data);
             world.add(make_shared<CurveSegment<EllipseSweep>>(sweep, 0.0, 1.0));
 
             if (curve_index + 1 < static_cast<int>(curve_shape.size())) {
@@ -767,8 +766,13 @@ inline void elliptic_strand_caps_test() {
             control_points[point_index] = anchor + round_taper_curves[curve_index][point_index];
 
         auto curve_material = make_shared<lambertian>(tints[curve_index]);
+        EllipseData sweep_data;
+        sweep_data.a1 = 0.18;
+        sweep_data.a2 = 0.065;
+        sweep_data.b1 = 0.17;
+        sweep_data.b2 = 0.06;
         auto sweep = make_shared<EllipseSweep>(
-            control_points, curve_material, 0.18, 0.065, 0.17, 0.06);
+            control_points, curve_material, sweep_data);
         world.add(make_shared<CurveSegment<EllipseSweep>>(sweep, 0.0, 1.0));
     }
 
@@ -1109,7 +1113,7 @@ inline void elliptic_two_curve_rotation_test() {
     constexpr double semi_axis_a = 0.18;
     constexpr double semi_axis_b = 0.045;
     const std::array<double, strand_count> total_twists = {
-        2.0 * pi, 4.0 * pi, 24.0 * pi
+        3.0 * pi, 6.0 * pi, 12.0 * pi
     };
 
     const std::array<color, strand_count> strand_colors = {
@@ -1301,16 +1305,17 @@ inline void elliptic_flow_test() {
             double b0 = 0.055 * width_scale(p0);
             double b1 = 0.055 * width_scale(p1);
 
-            shared_ptr<EllipseSweep> sweep;
-            if (curve == 0) {
-                sweep = make_shared<EllipseSweep>(
-                    control_points, strand_material, a0, a1, b0, b1,
-                    initial_frames[strand], local_twist);
-            } else {
-                sweep = make_shared<EllipseSweep>(
-                    control_points, strand_material, a0, a1, b0, b1,
-                    previous_frame, local_twist);
-            }
+            EllipseData sweep_data;
+            sweep_data.a1 = a0;
+            sweep_data.a2 = a1;
+            sweep_data.b1 = b0;
+            sweep_data.b2 = b1;
+            sweep_data.rotation = local_twist;
+            sweep_data.initial_frame = curve == 0
+                ? initial_frames[strand]
+                : previous_frame;
+            auto sweep = make_shared<EllipseSweep>(
+                control_points, strand_material, sweep_data);
 
             constexpr int sweep_segments = 8;
             for (int segment = 0; segment < sweep_segments; ++segment) {
