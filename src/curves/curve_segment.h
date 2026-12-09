@@ -29,16 +29,30 @@ class CurveSegment : public hittable {
         aabb bbox;
 };
 
+template<class Sweep>
+void add_sweep_segments(
+    hittable_list& world,
+    shared_ptr<Sweep> sweep,
+    int n_segments)
+{
+    n_segments = std::max(n_segments, 1);
+
+    const double step = 1.0 / n_segments;
+
+    for (int i = 0; i < n_segments; ++i) {
+        double t_min = i == 0 ? 0.0 : i * step;
+        double t_max = i + 1 == n_segments ? 1.0 : (i + 1) * step;
+
+        world.add(make_shared<CurveSegment<Sweep>>(
+            sweep, t_min, t_max));
+    }
+}
+
 inline void add_circle_sweep(hittable_list& world, const std::array<point3, 4>& control_points, 
                     double r1, double r2, shared_ptr<material> mat, int n_segments = 8) {
     auto sweep = make_shared<CircleSweep>(control_points, mat, r1, r2);  
 
-    double step_size = 1.0/double(n_segments);
-    for (int i = 0; i < n_segments; i++) {
-        auto t_min = (i == 0) ? 0.0 : i*step_size;
-        auto t_max = (i == n_segments-1) ? 1.0 : (i+1)*step_size;
-        world.add(make_shared<CurveSegment<CircleSweep>>(sweep, t_min, t_max));
-    }
+    add_sweep_segments(world, sweep, n_segments);
 };
 
 inline void add_ellipse_sweep(hittable_list& world, const std::array<point3, 4>& control_points, 
@@ -48,12 +62,7 @@ inline void add_ellipse_sweep(hittable_list& world, const std::array<point3, 4>&
     data.rotation = radians;
     auto sweep = make_shared<EllipseSweep>(control_points, mat, data);  
 
-    double step_size = 1.0/double(n_segments);
-    for (int i = 0; i < n_segments; i++) {
-        auto t_min = (i == 0) ? 0.0 : i*step_size;
-        auto t_max = (i == n_segments-1) ? 1.0 : (i+1)*step_size;
-        world.add(make_shared<CurveSegment<EllipseSweep>>(sweep, t_min, t_max));
-    }
+    add_sweep_segments(world, sweep, n_segments);
 };
 
 inline void add_ellipse_sweep(hittable_list& world, const std::array<point3, 4>& control_points, 
@@ -64,12 +73,7 @@ inline void add_ellipse_sweep(hittable_list& world, const std::array<point3, 4>&
     data.rotation = radians;
     auto sweep = make_shared<EllipseSweep>(control_points, mat, data);  
 
-    double step_size = 1.0/double(n_segments);
-    for (int i = 0; i < n_segments; i++) {
-        auto t_min = (i == 0) ? 0.0 : i*step_size;
-        auto t_max = (i == n_segments-1) ? 1.0 : (i+1)*step_size;
-        world.add(make_shared<CurveSegment<EllipseSweep>>(sweep, t_min, t_max));
-    }
+    add_sweep_segments(world, sweep, n_segments);
 };
 
 inline void add_ellipse_strand(hittable_list& world, std::size_t length, const std::vector<std::array<point3, 4>>& control_points,
@@ -77,16 +81,16 @@ inline void add_ellipse_strand(hittable_list& world, std::size_t length, const s
                  double rotation = 0, int n_segments = 8, vec3 initial_frame = vec3()) {
     vec3 v1, v2;
     double step_size = 1.0/double(n_segments);
-    
+    std::vector<double> arc_lengths(length);
     double strand_arc_length = 0.0;
-    std::vector<ArcLengthMap> arc_length_maps;
+
     for (std::size_t i = 0; i < length; i++)
     {
         CubicBezier curve(control_points[i]);
-        ArcLengthMap arc_length_mapp(curve);
+        ArcLengthMap map(curve);
 
-        strand_arc_length += arc_length_mapp.get_length();
-        arc_length_maps.push_back(arc_length_mapp);
+        arc_lengths[i] = map.get_length();
+        strand_arc_length += arc_lengths[i];
     }
     double rotation_rate = strand_arc_length > 0 ? rotation / strand_arc_length : 0.0;
     
@@ -99,21 +103,16 @@ inline void add_ellipse_strand(hittable_list& world, std::size_t length, const s
         double curve_b1 = b1 * (1 - curve_start) + b2 * curve_start;
         double curve_b2 = b1 * (1 - curve_end) + b2 * curve_end;
 
-        double rotation_amount = rotation_rate * arc_length_maps[curve_index].get_length();
+        double rotation_amount = rotation_rate * arc_lengths[curve_index];
         EllipseData data;
         data.a1 = curve_a1; data.a2 = curve_a2; data.b1 = curve_b1; data.b2 = curve_b2;
         data.rotation = rotation_amount;
-        data.arc_map = &arc_length_maps[curve_index];
         if (curve_index != 0) data.initial_frame = v1;
         else if (!initial_frame.near_zero()) data.initial_frame = initial_frame;
 
         auto sweep = make_shared<EllipseSweep>(control_points[curve_index], mat, data);
 
-        for (int i = 0; i < n_segments; i++) {
-            auto t_min = (i == 0) ? 0.0 : i*step_size;
-            auto t_max = (i == n_segments-1) ? 1.0 : (i+1)*step_size;
-            world.add(make_shared<CurveSegment<EllipseSweep>>(sweep, t_min, t_max));
-        }
+        add_sweep_segments(world, sweep, n_segments);
 
         if (curve_index + 1 < length)
             sweep->axes(1.0, v1, v2);

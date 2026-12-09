@@ -1110,8 +1110,8 @@ inline void elliptic_two_curve_rotation_test() {
 
     constexpr int strand_count = 3;
     constexpr double row_spacing = 2.0;
-    constexpr double semi_axis_a = 0.18;
-    constexpr double semi_axis_b = 0.045;
+    constexpr double semi_axis_a = 0.28;
+    constexpr double semi_axis_b = 0.025;
     const std::array<double, strand_count> total_twists = {
         3.0 * pi, 6.0 * pi, 12.0 * pi
     };
@@ -1164,9 +1164,9 @@ inline void elliptic_two_curve_rotation_test() {
 
     camera cam;
     cam.aspect_ratio = 16.0 / 9.0;
-    cam.image_width = 2400;
-    cam.samples_per_pixel = 60;
-    cam.max_depth = 40;
+    cam.image_width = 640;
+    cam.samples_per_pixel = 5;
+    cam.max_depth = 5;
     cam.background = color(0.70, 0.80, 1.00);
     cam.vfov = 38;
     cam.lookfrom = point3(0, 0.0, 11.0);

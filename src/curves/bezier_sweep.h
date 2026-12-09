@@ -289,22 +289,18 @@ class CircleSweep {
 struct EllipseData {
     double a1, a2, b1, b2;
     double rotation = 0.0;
-    std::optional<vec3> initial_frame;          // replaces near_zero() sentinel
-    const ArcLengthMap* arc_map = nullptr;      // optional, sweep builds one if null
+    std::optional<vec3> initial_frame;
 };
 
 class EllipseSweep {
     public:
 
         EllipseSweep(const std::array<point3, 4>& control_points, shared_ptr<material> mat, const EllipseData& d) 
-        : centerline(control_points), mat(mat), data(d) {
-            std::optional<ArcLengthMap> fallback;   
-            if (data.arc_map == nullptr) {
-                fallback.emplace(centerline);
-                data.arc_map = &*fallback;
-            }
+        : mat(mat),
+        centerline(control_points),
+        data(d),
+        arc_map(centerline) {
             precompute_rmf();
-            data.arc_map = nullptr;   
         }
 
 
@@ -526,11 +522,11 @@ class EllipseSweep {
         shared_ptr<material> mat;
         CubicBezier centerline;
         EllipseData data;
+        ArcLengthMap arc_map;
         std::array<vec3, 32> frame = {};
 
         // helper function to precompute rotation minimizing frames along curve in array
         void precompute_rmf() {
-            const ArcLengthMap& map = *data.arc_map;
             const double radians = data.rotation;
             const std::optional<vec3>& initial_v1 = data.initial_frame;
 
@@ -573,7 +569,7 @@ class EllipseSweep {
                         r = reflect(reflect(r, v1), unit_vector(v2));
                 }
                 if (radians != 0) {
-                    double angle = radians * (map.get_s_normalized(next) - map.get_s_normalized(prev_t));
+                    double angle = radians * (arc_map.get_s_normalized(next) - arc_map.get_s_normalized(prev_t));
                     r = rotate(r, ct_next, angle);
                 }
                 frame[i + 1] = r;
