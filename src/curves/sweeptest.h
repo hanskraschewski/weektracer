@@ -1199,9 +1199,9 @@ inline void elliptic_two_curve_rotation_test() {
 
     camera cam;
     cam.aspect_ratio = 16.0 / 9.0;
-    cam.image_width = 640;
-    cam.samples_per_pixel = 1;
-    cam.max_depth = 4;
+    cam.image_width = 1000;
+    cam.samples_per_pixel = 100;
+    cam.max_depth = 40;
     cam.background = color(0.70, 0.80, 1.00);
     cam.vfov = 38;
     cam.lookfrom = point3(0, 0.0, 11.0);
@@ -1213,6 +1213,10 @@ inline void elliptic_two_curve_rotation_test() {
     renderer image_renderer;
     image_renderer.render(cam, world, output);
     image_renderer.write_ppm(output);
+    //output.reset();
+    //while (1) {
+    //    image_renderer.render_pass(cam, world, output);
+    //}
 }
 
 inline void elliptic_flow_test() {

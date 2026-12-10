@@ -65,7 +65,23 @@ class renderer {
 
             
             cam.prepare(width, height);
-            output.reset();
+
+            #pragma omp parallel for schedule(dynamic, 4)
+            for (int j = 0; j < height; j++) {
+                for (int i = 0; i < width; i++) {
+                    color pixel_color(0,0,0);
+
+                    
+                    double offset_x = random_double() - 0.5;
+                    double offset_y = random_double() - 0.5;
+
+                    ray r = cam.get_ray(i, j, offset_x, offset_y);
+                    pixel_color += ray_color(r, cam.max_depth, world, cam.background);
+                
+
+                    output.add_sample(i, j, pixel_color);
+                }
+            }
 
         }
 
@@ -100,7 +116,7 @@ class renderer {
             const auto end = std::chrono::high_resolution_clock::now();
             const auto duration_print =
                 std::chrono::duration_cast<std::chrono::milliseconds>(end - start) / 1000.0;
-            std::clog << "\nPrint time: " << duration_print.count() << " s\n";
+            std::clog << "Print time: " << duration_print.count() << " s\n";
         }
 
     private:
