@@ -4,6 +4,8 @@
 #include "../rtweekend.h"
 #include "../bvh.h"
 #include "../camera.h"
+#include "../framebuffer.h"
+#include "../renderer.h"
 #include "../sphere.h"
 #include "curve_segment.h"
 inline void strands() {
@@ -56,7 +58,10 @@ inline void strands() {
     cam.vup      = vec3(0,1,0);
     cam.defocus_angle = 0;
     cam.focus_dist = 4.0;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 inline void bezier_test() {
     hittable_list world;
@@ -101,7 +106,10 @@ inline void bezier_test() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 10;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void elliptic_sweep_test() {
@@ -242,7 +250,10 @@ inline void elliptic_sweep_test() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 14.2;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void circular_sweep_test() {
@@ -385,7 +396,10 @@ inline void circular_sweep_test() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 14.2;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void circular_ellipse_sweep_test() {
@@ -530,7 +544,10 @@ inline void circular_ellipse_sweep_test() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 14.2;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void constant_circular_ellipse_sweep_test() {
@@ -670,7 +687,10 @@ inline void constant_circular_ellipse_sweep_test() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 14.2;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void elliptic_strand_caps_test() {
@@ -790,7 +810,10 @@ inline void elliptic_strand_caps_test() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 14.0;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void elliptic_rotation_debug() {
@@ -848,7 +871,10 @@ inline void elliptic_rotation_debug() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 14.0;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void circle_rotation_debug() {
@@ -906,7 +932,10 @@ inline void circle_rotation_debug() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 14.0;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void curly_strands_showcase() {
@@ -1008,7 +1037,10 @@ inline void curly_strands_showcase() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 8.0;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void curly_sphere() {
@@ -1100,7 +1132,10 @@ inline void curly_sphere() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 8.8;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void elliptic_two_curve_rotation_test() {
@@ -1165,8 +1200,8 @@ inline void elliptic_two_curve_rotation_test() {
     camera cam;
     cam.aspect_ratio = 16.0 / 9.0;
     cam.image_width = 640;
-    cam.samples_per_pixel = 5;
-    cam.max_depth = 5;
+    cam.samples_per_pixel = 1;
+    cam.max_depth = 4;
     cam.background = color(0.70, 0.80, 1.00);
     cam.vfov = 38;
     cam.lookfrom = point3(0, 0.0, 11.0);
@@ -1174,7 +1209,10 @@ inline void elliptic_two_curve_rotation_test() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = 11.0;
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void elliptic_flow_test() {
@@ -1345,7 +1383,10 @@ inline void elliptic_flow_test() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = (cam.lookfrom - cam.lookat).length();
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 inline void elliptic_torus_test() {
@@ -1436,7 +1477,10 @@ inline void elliptic_torus_test() {
     cam.vup = vec3(0, 1, 0);
     cam.defocus_angle = 0;
     cam.focus_dist = (cam.lookfrom - cam.lookat).length();
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 

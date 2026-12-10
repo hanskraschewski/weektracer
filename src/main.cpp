@@ -2,6 +2,7 @@
 
 #include "bvh.h"
 #include "camera.h"
+#include "renderer.h"
 #include "hittable.h"
 #include "hittable_list.h"
 #include "material.h"
@@ -77,7 +78,10 @@ void spheres() {
     cam.defocus_angle = 0.8;
     cam.focus_dist    = 10.0;
 
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 void checkered_spheres() {
@@ -103,7 +107,10 @@ void checkered_spheres() {
 
     cam.defocus_angle = 0;
 
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 void perlin_spheres() {
@@ -128,7 +135,10 @@ void perlin_spheres() {
 
     cam.defocus_angle = 0;
 
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 void quads() {
@@ -163,7 +173,10 @@ void quads() {
 
     cam.defocus_angle = 0;
 
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 void simple_light() {
@@ -198,7 +211,10 @@ void simple_light() {
 
     world = hittable_list(make_shared<bvh_node>(world));
 
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 void cornell_box() {
@@ -246,7 +262,10 @@ void cornell_box() {
 
     cam.defocus_angle = 0;
 
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 void cornell_smoke() {
@@ -290,7 +309,10 @@ void cornell_smoke() {
 
     cam.defocus_angle = 0;
 
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 void book2_final(int image_width, int samples_per_pixel, int max_depth) {
@@ -369,7 +391,10 @@ void book2_final(int image_width, int samples_per_pixel, int max_depth) {
 
     cam.defocus_angle = 0;
 
-    cam.render(world);
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, world, output);
+    image_renderer.write_ppm(output);
 }
 
 void earth() {
@@ -393,7 +418,10 @@ void earth() {
 
     cam.defocus_angle = 0;
 
-    cam.render(hittable_list(globe));
+    framebuffer output(cam.image_width, static_cast<int>(cam.image_width / cam.aspect_ratio));
+    renderer image_renderer;
+    image_renderer.render(cam, hittable_list(globe), output);
+    image_renderer.write_ppm(output);
 }
 
 int main() {
