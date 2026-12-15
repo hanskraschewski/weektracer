@@ -33,7 +33,13 @@ class framebuffer {
             if (sample_counts[i] == 0)
                 return color(0,0,0);
             return sums[i] / sample_counts[i];
-        }        
+        }      
+                // Return the average
+        color pixel(int i) const {
+            if (sample_counts[i] == 0)
+                return color(0,0,0);
+            return sums[i] / sample_counts[i];
+        }     
         
     private:
         int width;

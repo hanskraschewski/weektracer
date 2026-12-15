@@ -13,8 +13,18 @@ struct CameraState {
     double aspect_ratio;
 };
 
+enum Camera_Movement {
+    FORWARD,
+    BACKWARD,
+    LEFT,
+    RIGHT,
+    UP,
+    DOWN
+};
+
 class camera {
     public:
+        double movement_speed = 8.0;
         double aspect_ratio = 1.0;
         int image_width = 100;
         int samples_per_pixel = 10;
@@ -77,6 +87,38 @@ class camera {
              defocus_disk_v = v * defocus_radius;
         }
 
+        bool process_keyboard(Camera_Movement direction, float delta_time) {
+            const vec3 forward = unit_vector(lookat - lookfrom);
+            const vec3 right = unit_vector(cross(forward, vup));
+            const vec3 up = unit_vector(cross(right, forward));
+
+            vec3 movement(0, 0, 0);
+
+            switch (direction) {
+                case FORWARD:
+                    movement = forward;
+                    break;
+                case BACKWARD:
+                    movement = -forward;
+                    break;
+                case LEFT:
+                    movement = -right;
+                    break;
+                case RIGHT:
+                    movement = right;
+                    break;
+                case UP:
+                    movement = up;
+                    break;
+                case DOWN:
+                    movement = -up;
+                    break;
+            }
+            const vec3 offset = movement_speed * delta_time * movement;
+            lookfrom += offset;
+            lookat += offset;
+            return (movement.length_squared() > 0);
+        }
     private:
         point3 center;         // Camera center
         point3 pixel00_loc;    // Location of pixel 0, 0
