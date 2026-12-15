@@ -105,6 +105,15 @@ class dielectric : public material {
             scattered = ray(rec.p, direction, r_in.time());
             return true;
         }
+
+        double scattering_pdf(
+            const ray& r_in,
+            const hit_record& rec,
+            const ray& scattered) const override
+        {
+            return 1.0 / (2.0 * pi);
+        }
+
         color get_albedo(const hit_record& rec) const { return color(1.0, 1.0, 1.0); };
     private:
         double refraction_index;
