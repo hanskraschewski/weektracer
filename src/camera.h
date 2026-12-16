@@ -24,7 +24,6 @@ enum Camera_Movement {
 
 class camera {
     public:
-        double movement_speed = 8.0;
         double aspect_ratio = 1.0;
         int image_width = 100;
         int samples_per_pixel = 10;
@@ -38,6 +37,11 @@ class camera {
 
         double defocus_angle = 0;
         double focus_dist = 10;
+
+        double movement_speed = 8.0;
+        double MouseSensitivity = 0.1;
+        double yaw;
+        double pitch;
 
         ray get_ray(int i, int j, double offset_x, double offset_y) const {
             
@@ -119,6 +123,19 @@ class camera {
             lookat += offset;
             return (movement.length_squared() > 0);
         }
+
+        void process_mouse_movement(double xoffset, double yoffset) {
+            xoffset *= MouseSensitivity;
+            yoffset *= -MouseSensitivity;
+
+            yaw += xoffset;
+            pitch += yoffset;
+
+            if (pitch > 89.0f) pitch = 89.0f;
+            if (pitch < -89.0f) pitch = -89.0f;
+
+            update_camera_vectors();
+        }
     private:
         point3 center;         // Camera center
         point3 pixel00_loc;    // Location of pixel 0, 0
@@ -128,6 +145,19 @@ class camera {
         vec3   defocus_disk_u;
         vec3   defocus_disk_v;
 
+        void update_camera_vectors() {
+            vec3 front;
+            double radpitch = degrees_to_radians(pitch);
+            double radyaw = degrees_to_radians(yaw);
+            front = vec3(
+                std::cos(radyaw) * std::cos(radpitch),
+                std::sin(radpitch),
+                std::sin(radyaw) * std::cos(radpitch)
+            );
+            front = normalize(front);
+            double lookdist = (lookat - lookfrom).length();
+            lookat = lookfrom + lookdist * front;
+        }
 
         point3 defocus_disk_sample() const {
             // Returns a random point in the camera defocus disk.

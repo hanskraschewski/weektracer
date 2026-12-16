@@ -66,7 +66,7 @@ class renderer {
             
             cam.prepare(width, height);
 
-            #pragma omp parallel for schedule(dynamic, 8)
+            #pragma omp parallel for schedule(dynamic, 16)
             for (int j = 0; j < height; j++) {
                 for (int i = 0; i < width; i++) {
                     color pixel_color(0,0,0);
