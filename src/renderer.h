@@ -59,7 +59,7 @@ class renderer {
             std::clog << "\nRender time: " << duration_render.count() << " s\n";
         }
 
-        void render_pass(camera& cam, const hittable& world, framebuffer& output) const {
+        void render_pass(camera& cam, const hittable& world, framebuffer& output, bool diagnostics = false) const {
             const int width = output.get_width();
             const int height = output.get_height();
 
@@ -76,7 +76,7 @@ class renderer {
                     double offset_y = random_double() - 0.5;
 
                     ray r = cam.get_ray(i, j, offset_x, offset_y);
-                    pixel_color += ray_color(r, cam.max_depth, world, cam.background);
+                    pixel_color += diagnostics_color(r, cam.max_depth, world, cam.background);
                 
 
                     output.add_sample(i, j, pixel_color);
@@ -84,6 +84,7 @@ class renderer {
             }
 
         }
+
 
         void write_ppm(const framebuffer& output) const {
             std::clog << "\nStart Writing" << std::endl;
@@ -142,6 +143,23 @@ class renderer {
                 (attenuation * scattering_pdf * ray_color(scattered, depth - 1, world, background)) / pdf_value;
 
             return color_from_emission + color_from_scatter;
+        }
+
+        color diagnostics_color(const ray& r, int depth, const hittable& world, const color& background) const {
+                        if (depth <= 0) return color(0,0,0); 
+
+            hit_record rec;
+
+            if (!world.hit(r, interval(0.001, infinity), rec))
+                return background;
+            
+            int iterations = rec.diagnostics_iteration;
+            if (iterations != -1)
+                return color(1.0 - ((double)iterations / 50.0), (double)iterations / 50.0, 0);
+            else
+                return color(0,0,1);
+            
+            
         }
 
 };

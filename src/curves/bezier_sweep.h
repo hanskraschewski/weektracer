@@ -64,7 +64,7 @@ class CubicBezier {
 
 class ArcLengthMap {
     public: 
-        ArcLengthMap(const CubicBezier& curve, int n_samples = 200) {
+        ArcLengthMap(const CubicBezier& curve, int n_samples = 1024) {
             n_samples = std::max(n_samples, 2);
             samples.resize(n_samples);
             step = 1.0 / (n_samples - 1);
@@ -320,15 +320,15 @@ class EllipseSweep {
             double t_other = (za < zb) ? t_max : t_min;
             double len = r.direction().length();
 
-            
-            hit = trace_from(t_start, t_min, t_max, u0_rcc, u1_rcc, u2_rcc, u3_rcc, ray_space, s, t, is_cap);
+
+            hit = trace_from(t_start, t_min, t_max, u0_rcc, u1_rcc, u2_rcc, u3_rcc, ray_space, s, t, is_cap, rec.diagnostics_iteration);
             if (hit) { 
                 s /= len; 
                 if (!ray_t.surrounds(s)) hit = false; 
             }
             // if closer end returned false/is outside of t range try with far end
             if (!hit) {
-                hit = trace_from(t_other, t_min, t_max, u0_rcc, u1_rcc, u2_rcc, u3_rcc, ray_space, s, t, is_cap);
+                hit = trace_from(t_other, t_min, t_max, u0_rcc, u1_rcc, u2_rcc, u3_rcc, ray_space, s, t, is_cap, rec.diagnostics_iteration);
                 if (hit) { 
                     s /= len; 
                     if (!ray_t.surrounds(s)) hit = false; 
@@ -378,7 +378,8 @@ class EllipseSweep {
                         const vec3& u2_rcc, const vec3& u3_rcc,
                         const RaySpace ray_space,
                         double& s_out, double& t_out,
-                        bool& is_cap) const {
+                        bool& is_cap,
+                        int& iteration) const {
             const double eps = 5e-5; // if ∆t smaller eps: success
             const int max_iter = 50;
             interval clamp_dt(-(t_max - t_min)/2.0, (t_max - t_min)/2.0); // clamp magnitude of ∆t to 0.5
@@ -407,6 +408,7 @@ class EllipseSweep {
                     if (!real) return false;          // converged phantom = near miss
                     s_out = rc.s;
                     t_out = t;
+                    iteration = iter;
                     return true;
                 }
 
@@ -464,6 +466,7 @@ class EllipseSweep {
                         s_out = rc.sp;
                         t_out = t;
                         is_cap = true;
+                        iteration = iter;
                         return true;
                     }
                     
@@ -523,7 +526,7 @@ class EllipseSweep {
         CubicBezier centerline;
         EllipseData data;
         ArcLengthMap arc_map;
-        std::array<vec3, 32> frame = {};
+        std::array<vec3, 256> frame = {};
 
         // helper function to precompute rotation minimizing frames along curve in array
         void precompute_rmf() {

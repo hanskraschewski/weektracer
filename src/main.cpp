@@ -16,6 +16,7 @@ int accumFrames = 0;
 float accumTime = 0;
 
 void setup_world(hittable_list& world) {
+    /*
     auto ground_material = make_shared<lambertian>(color(0.42, 0.42, 0.42));
     world.add(make_shared<sphere>(point3(0, -100.0, 0), 100.0, ground_material));
 
@@ -143,9 +144,9 @@ void setup_world(hittable_list& world) {
     }
 
     world = hittable_list(make_shared<bvh_node>(world));
+    */
 
-
-    /*
+    
 	auto ground_material = make_shared<lambertian>(color(0.42, 0.44, 0.47));
     world.add(make_shared<sphere>(point3(0, -101.0, 0), 100.0, ground_material));
 	
@@ -214,7 +215,7 @@ void setup_world(hittable_list& world) {
             add_ellipse_strand(world, control_points.size(), control_points,
                                semi_axes_a[torus], semi_axes_a[torus],
                                semi_axes_b[torus], semi_axes_b[torus],
-                               torus_material, twist, 32, initial_frame);
+                               torus_material, twist, 8, initial_frame);
         }
     }
 
