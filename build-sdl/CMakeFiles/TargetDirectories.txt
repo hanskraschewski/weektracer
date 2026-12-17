@@ -1,3 +1,0 @@
-C:/projects/graphics/weektracer/build-sdl/CMakeFiles/weektracer.dir
-C:/projects/graphics/weektracer/build-sdl/CMakeFiles/ALL_BUILD.dir
-C:/projects/graphics/weektracer/build-sdl/CMakeFiles/ZERO_CHECK.dir
