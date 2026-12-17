@@ -380,7 +380,7 @@ class EllipseSweep {
                         double& s_out, double& t_out,
                         bool& is_cap,
                         int& iteration) const {
-            const double eps = 5e-5; // if ∆t smaller eps: success
+            const double eps = 5e-6; // if ∆t smaller eps: success
             const int max_iter = 50;
             interval clamp_dt(-(t_max - t_min)/2.0, (t_max - t_min)/2.0); // clamp magnitude of ∆t to 0.5
             is_cap = false;
